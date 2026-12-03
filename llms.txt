@@ -1,0 +1,25 @@
+# whatsapp-code-mcp
+
+> Zero-dependency Node.js Model Context Protocol (MCP) server built on Meta's official WhatsApp Agent Platform API (`/agent/v1`) to remote-control Claude, Gemini, ChatGPT, Cursor, and Codex coding agents from one WhatsApp chat.
+
+## Core Capabilities
+- Official Meta WhatsApp Agent Platform API (`/agent/v1`) via long-polling — no unofficial WhatsApp Web scraping, no ban risk, no webhooks required.
+- Zero npm runtime dependencies (Node.js >= 18.17, pure ES Modules). Project-local ngrok v3 auto-installed into `vendor/ngrok/`.
+- Dual MCP transports: local `stdio` (Claude Code, Claude Desktop, Cursor, Gemini CLI, OpenAI Codex CLI) and remote Streamable HTTP (`/mcp/<token>`) via ngrok.
+- Multi-agent orchestration in one WhatsApp chat: `/new <name>`, `/agents`, `/use <name>`, `@claude`, `@gemini`, `@chatgpt`, `@all`, with automatic `[agent] :` sender prefixes and isolated workspaces/processes.
+- Two-way free voice notes: incoming voice notes transcribed locally via Faster-Whisper (`[VN]...[/VN]`), outgoing spoken replies via Microsoft Edge TTS (`[voice]...[/voice]` or `whatsapp_send_voice`).
+- Never-terminating keep-alive watchdog loop (`whatsapp_wait_for_message`) with zero-token idle blocking and server-side idle alerts.
+- 24 MCP tools across workspace discovery, file editing, code search, background shell execution, and bidirectional WhatsApp file/media transfer.
+
+## Key Files
+- [README.md](./README.md): Full documentation, client configs, architecture diagram, comparison table, troubleshooting, and FAQ.
+- [PLAYBOOK.md](./PLAYBOOK.md): Operating contract for AI agents controlled via WhatsApp.
+- [.env.example](./.env.example): All environment variables and defaults.
+- [src/server.js](./src/server.js): MCP tool definitions, slash-command router, and multi-agent hub.
+- [src/whatsapp.js](./src/whatsapp.js): Meta WhatsApp Agent Platform API client (`/agent/v1`).
+- [src/agents.js](./src/agents.js): Multi-agent registry, private inboxes, and standby prompt generator.
+- [src/transcribe_worker.py](./src/transcribe_worker.py): Local Faster-Whisper transcription and Edge TTS worker.
+
+## Repository
+- GitHub: https://github.com/abuzarintelligence/whatsapp-code-mcp
+- License: MIT

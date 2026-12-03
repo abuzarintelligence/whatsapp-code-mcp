@@ -22,17 +22,33 @@
   "license": "MIT",
   "keywords": [
     "mcp",
+    "mcp-server",
+    "model-context-protocol",
     "whatsapp",
-    "agent",
-    "coding",
+    "whatsapp-agent",
+    "whatsapp-mcp",
+    "claude",
+    "claude-code",
+    "gemini",
+    "chatgpt",
+    "codex",
+    "cursor",
+    "ai-coding-agent",
+    "multi-agent",
+    "voice-notes",
+    "faster-whisper",
+    "edge-tts",
+    "streamable-http",
     "ngrok",
-    "workspace"
+    "workspace",
+    "zero-dependency"
   ],
   "files": [
     "bin",
     "src",
     "PLAYBOOK.md",
     "README.md",
+    "llms.txt",
     ".env.example"
   ]
 }
