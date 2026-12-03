@@ -1,0 +1,38 @@
+{
+  "name": "whatsapp-workspace-mcp",
+  "version": "1.0.0",
+  "description": "MCP server that lets an AI coding agent work in any workspace on your machine while you control it from WhatsApp (Meta WhatsApp Agent Platform). Zero dependencies.",
+  "type": "module",
+  "main": "src/index.js",
+  "bin": {
+    "whatsapp-workspace-mcp": "bin/cli.js"
+  },
+  "scripts": {
+    "start": "node bin/cli.js",
+    "start:http": "node bin/cli.js --http",
+    "start:ngrok": "node bin/cli.js --ngrok",
+    "setup": "node bin/cli.js --install-ngrok",
+    "postinstall": "node bin/cli.js --install-ngrok",
+    "doctor": "node bin/cli.js --doctor",
+    "dev": "node bin/cli.js --ngrok --repl"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "whatsapp",
+    "agent",
+    "coding",
+    "ngrok",
+    "workspace"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "PLAYBOOK.md",
+    "README.md",
+    ".env.example"
+  ]
+}

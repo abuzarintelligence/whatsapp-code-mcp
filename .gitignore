@@ -1,0 +1,7 @@
+.env
+vendor/
+node_modules/
+.whatsapp-inbox/
+__pycache__/
+*.pyc
+
