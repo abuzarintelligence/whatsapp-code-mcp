@@ -49,6 +49,10 @@
     "workspace",
     "zero-dependency"
   ],
+  "files": [
+    "bin",
+    "src",
+    "PLAYBOOK.md",
     "README.md",
     "llms.txt",
     ".env.example"

@@ -72,28 +72,35 @@ export class WhatsApp extends EventEmitter {
     const url = new URL(this.base + p);
     if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
     const ctrl = new AbortController();
+    // The timer covers the whole exchange (headers AND body). Clearing it after headers
+    // lets a connection that dies mid-body hang the poll loop forever.
     const t = setTimeout(() => ctrl.abort(), timeoutMs);
-    let res;
     try {
-      res = await fetch(url, {
-        method,
-        headers: { ...this.headers, ...(json ? { 'Content-Type': 'application/json' } : {}) },
-        body: json ? JSON.stringify(json) : form,
-        signal: ctrl.signal,
-      });
-    } catch (e) {
-      throw new WhatsAppError(`${method} ${p}: network error (${e.name === 'AbortError' ? 'timeout' : e.message})`, { status: 0 });
+      let res;
+      try {
+        res = await fetch(url, {
+          method,
+          headers: { ...this.headers, ...(json ? { 'Content-Type': 'application/json' } : {}) },
+          body: json ? JSON.stringify(json) : form,
+          signal: ctrl.signal,
+        });
+      } catch (e) {
+        throw new WhatsAppError(`${method} ${p}: network error (${e.name === 'AbortError' ? 'timeout' : e.message})`, { status: 0 });
+      }
+      if (raw) return res;
+      if (res.status === 204) return null;
+      let text;
+      try { text = await res.text(); } catch (e) {
+        throw new WhatsAppError(`${method} ${p}: body read failed (${e.name === 'AbortError' ? 'timeout' : e.message})`, { status: 0 });
+      }
+      let body = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 500) }; }
+      if (!res.ok) {
+        const err = body?.error || {};
+        throw new WhatsAppError(`${method} ${p}: HTTP ${res.status}${err.code ? ` code ${err.code}` : ''} ${err.message || ''}`.trim(), { status: res.status, code: err.code });
+      }
+      return body;
     } finally { clearTimeout(t); }
-    if (raw) return res;
-    if (res.status === 204) return null;
-    const text = await res.text();
-    let body = null;
-    try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text.slice(0, 500) }; }
-    if (!res.ok) {
-      const err = body?.error || {};
-      throw new WhatsAppError(`${method} ${p}: HTTP ${res.status}${err.code ? ` code ${err.code}` : ''} ${err.message || ''}`.trim(), { status: res.status, code: err.code });
-    }
-    return body;
   }
 
   // ───────────────────────────────── polling
@@ -118,11 +125,25 @@ export class WhatsApp extends EventEmitter {
       iv.unref();
       return;
     }
+    this._startHeartbeat();
     this._loop();
+  }
+
+  // Periodic log line: keeps the console active (a Windows console in QuickEdit/selection
+  // mode looks frozen when nothing is printed) and flags a stalled poll loop.
+  _startHeartbeat() {
+    if (this.heartbeat) return;
+    this.heartbeat = setInterval(() => {
+      const idleSec = this.lastOkAt ? Math.round((Date.now() - this.lastOkAt) / 1000) : null;
+      log(`heartbeat status=${this.status} lastPollOkSecAgo=${idleSec ?? 'never'}`);
+      if (idleSec !== null && idleSec > 120 && !this.status.startsWith('auth error')) log(`warning: no successful poll for ${idleSec}s — still retrying`);
+    }, 60000);
+    this.heartbeat.unref();
   }
 
   async _loop() {
     this.status = 'connected';
+    this.lastOkAt = this.lastOkAt || Date.now();
     let conflicts = [];
     if (this.state.offset === null) {
       // first run: skip backlog
@@ -140,6 +161,7 @@ export class WhatsApp extends EventEmitter {
         });
         this.status = 'connected';
         this.lastError = null;
+        this.lastOkAt = Date.now();
         if (!r) continue; // 204
         const msgs = [];
         for (const entry of r.entry || []) for (const ch of entry.changes || []) {
@@ -150,10 +172,15 @@ export class WhatsApp extends EventEmitter {
         if (typeof r.next_offset === 'number') { this.state.offset = r.next_offset; this._save(); }
       } catch (e) {
         if (e.status === 409 || e.code === 1752041) {
+          // A 409 is usually our own previous long-poll still held by Meta after a network drop,
+          // so never give up: back off and keep retrying (a permanent stop needed a manual restart).
           conflicts = conflicts.filter((t) => Date.now() - t < 600000); conflicts.push(Date.now());
-          this.status = 'poll conflict: another client is polling this agent key';
-          if (conflicts.length >= 3) { this.status = 'stopped: repeated poll conflicts (another app uses this API key)'; log(this.status); return; }
-          await sleep(60000);
+          const repeated = conflicts.length >= 3;
+          this.status = repeated
+            ? 'poll conflict (repeated): another client may be polling this agent key — retrying every 5 min'
+            : 'poll conflict: another client is polling this agent key';
+          if (repeated) log(this.status);
+          await sleep(repeated ? 300000 : 60000);
         } else this._onPollError(e) && (await sleep(e.status === 429 ? 15000 : 5000));
         if (this.status.startsWith('auth error')) return;
       }

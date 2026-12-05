@@ -71,24 +71,41 @@ function runNgrok(bin, domainFlag) {
 }
 const ngrokError = (out) => (out.match(/ERR_NGROK_\d+[^\n"]*/) || out.match(/"err":"([^"]+)"/) || out.match(/ERROR:[^\n]+/) || [''])[0].slice(0, 300);
 
+/** Brings the tunnel up. Returns 'up' | 'retry' (transient, try again later) | 'fatal' (config problem, don't loop). */
 async function startNgrok() {
-  if (!cfg.ngrokAuthtoken) { log('NGROK_AUTHTOKEN missing in .env — skipping tunnel'); return; }
+  if (!cfg.ngrokAuthtoken) { log('NGROK_AUTHTOKEN missing in .env — skipping tunnel'); return 'fatal'; }
   let bin;
-  try { bin = await findNgrok(); } catch (e) { log(`could not get ngrok (${e.message}). Download ngrok v3 manually from https://ngrok.com/download and either put ngrok${process.platform === 'win32' ? '.exe' : ''} into ${binDir} or set NGROK_BIN=<full path> in .env`); return; }
+  try { bin = await findNgrok(); } catch (e) { log(`could not get ngrok (${e.message}). Download ngrok v3 manually from https://ngrok.com/download and either put ngrok${process.platform === 'win32' ? '.exe' : ''} into ${binDir} or set NGROK_BIN=<full path> in .env`); return 'retry'; }
   const help = spawnSync(bin, ['http', '--help'], { encoding: 'utf8', timeout: 8000 }); const ht = `${help.stdout}${help.stderr}`;
   const flag = ht.includes('--url') ? '--url' : ht.includes('--domain') ? '--domain' : null;
   log(`using ngrok: ${bin}${cfg.ngrokDomain ? ` (domain flag: ${flag || 'unsupported, ignoring NGROK_DOMAIN'})` : ''}`);
   let useDomain = Boolean(cfg.ngrokDomain && flag), killed = false;
   for (let attempt = 0; attempt < 4; attempt++) {
     const r = await runNgrok(bin, useDomain ? flag : null);
-    if (r.url) { const base = r.url.replace(/\/$/, ''); srv.setBase(base); log(`ngrok tunnel ${base} -> 127.0.0.1:${cfg.httpPort}`); log(`MCP URL for remote clients (default agent):  ${base}/mcp/${cfg.authToken}`); return; }
+    if (r.url) {
+      const base = r.url.replace(/\/$/, ''); srv.setBase(base); log(`ngrok tunnel ${base} -> 127.0.0.1:${cfg.httpPort}`); log(`MCP URL for remote clients (default agent):  ${base}/mcp/${cfg.authToken}`);
+      // The tunnel process can die when the network drops: reconnect instead of staying dead until a manual restart.
+      r.child.once('exit', (code) => { log(`ngrok tunnel dropped (exit ${code}) — reconnecting in 5s`); setTimeout(() => keepNgrokUp(), 5000).unref(); });
+      return 'up';
+    }
     const e = ngrokError(r.out); log(`ngrok attempt failed: ${e || r.err}`);
     if (/ERR_NGROK_108|simultaneous/i.test(r.out) && !killed && !/^(0|false|no)$/i.test(process.env.NGROK_KILL_OTHERS || '')) { log('free plan allows 1 ngrok session — stopping other ngrok processes and retrying (set NGROK_KILL_OTHERS=false to disable)'); killOtherNgrok(); killed = true; await sleep(2500); continue; }
     if (useDomain && /ERR_NGROK_(314|334|7\d\d)|domain|hostname|url|not found|reserved|flag/i.test(r.out)) { log('custom domain rejected — retrying with a random ngrok URL'); useDomain = false; continue; }
-    if (/ERR_NGROK_105|ERR_NGROK_107|authtoken|authentication failed/i.test(r.out)) { log('NGROK_AUTHTOKEN looks invalid — copy it from https://dashboard.ngrok.com/get-started/your-authtoken'); return; }
+    if (/ERR_NGROK_105|ERR_NGROK_107|authtoken|authentication failed/i.test(r.out)) { log('NGROK_AUTHTOKEN looks invalid — copy it from https://dashboard.ngrok.com/get-started/your-authtoken'); return 'fatal'; }
     break;
   }
   log(`tunnel failed. Run it manually in another terminal:  "${bin}" http 127.0.0.1:${cfg.httpPort}`);
+  return 'retry';
+}
+
+/** Keeps the tunnel alive: retries transient failures with a growing delay (capped at 60 s). */
+async function keepNgrokUp(backoffMs = 0) {
+  const result = await startNgrok();
+  if (result === 'retry') {
+    const next = Math.min(60000, Math.max(10000, backoffMs * 2));
+    log(`ngrok not up — retrying in ${Math.round(next / 1000)}s`);
+    setTimeout(() => keepNgrokUp(next), next).unref();
+  }
 }
 
 process.on('SIGINT', () => { srv.cleanup(); process.exit(0); });
@@ -104,7 +121,7 @@ if (argv.includes('--install-ngrok')) { // used by `npm install` (postinstall) a
 if (cfg.http) {
   await srv.serveHttp({ port: cfg.httpPort, host: cfg.httpHost });
   log(`Local MCP URL: http://${cfg.httpHost}:${cfg.httpPort}/mcp/${cfg.authToken}`);
-  if (cfg.ngrok) await startNgrok();
+  if (cfg.ngrok) await keepNgrokUp();
   console.log(`
 === MCP agents (live, saved in ${cfg.stateDir}/agents.json) ===
 ${srv.describeAgents()}
