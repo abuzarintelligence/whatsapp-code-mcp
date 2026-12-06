@@ -80,6 +80,9 @@ export class FasterTranscriber {
     this.timeoutMs = (cfg.timeoutSec || 180) * 1000;
     this.parallel = cfg.parallel || 4;
     this.beamSize = cfg.beamSize || 1;
+    this.chunkSec = cfg.chunkSec || 12;
+    this.minSplitSec = cfg.minSplitSec || 10;
+    this.chunkTimeoutSec = cfg.chunkTimeoutSec || 45;
     this.ttsVoice = cfg.ttsVoice || process.env.WA_TTS_VOICE || 'en-US-GuyNeural';
     this.idleMs = (cfg.idleMin ?? 30) * 60 * 1000;
 
@@ -126,6 +129,9 @@ export class FasterTranscriber {
         WHISPER_COMPUTE_TYPE: this.computeType,
         WHISPER_PARALLEL: String(this.parallel),
         WHISPER_BEAM_SIZE: String(this.beamSize),
+        WHISPER_CHUNK_SECONDS: String(this.chunkSec),
+        WHISPER_MIN_SPLIT_SECONDS: String(this.minSplitSec),
+        WHISPER_CHUNK_TIMEOUT_SECONDS: String(this.chunkTimeoutSec),
         WA_TTS_VOICE: this.ttsVoice,
         ...(this.language ? { WHISPER_LANGUAGE: this.language } : {}),
       },

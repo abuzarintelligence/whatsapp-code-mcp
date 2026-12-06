@@ -46,6 +46,11 @@ export function loadEnvFiles(explicit) {
   return loaded;
 }
 
+/** This project's own .env, read directly so machine-wide variables can't shadow it. */
+export function readProjectEnv() {
+  try { return parseEnv(fs.readFileSync(path.join(PKG_DIR, '.env'), 'utf8')); } catch { return {}; }
+}
+
 const bool = (v, d) => (v === undefined || v === '' ? d : /^(1|true|yes|on)$/i.test(String(v)));
 const num = (v, d) => (v === undefined || v === '' || Number.isNaN(Number(v)) ? d : Number(v));
 const list = (v) => String(v || '').split(/[;,]/).map((s) => s.trim()).filter(Boolean);
@@ -55,6 +60,9 @@ export function buildConfig(argv = []) {
   const argVal = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
   const envFiles = loadEnvFiles(argVal('--env'));
   const e = process.env;
+  const projectEnv = readProjectEnv();
+  // ngrok settings: this project's .env wins; a machine-wide value is only a fallback when the project leaves it empty.
+  const ngrokEnv = (...keys) => keys.map((k) => projectEnv[k]).find(Boolean) || keys.map((k) => e[k]).find(Boolean) || '';
   const stateDir = path.resolve(expandHome(e.STATE_DIR || '~/.whatsapp-workspace-mcp'));
   fs.mkdirSync(stateDir, { recursive: true });
 
@@ -78,9 +86,10 @@ export function buildConfig(argv = []) {
     httpPort: num(argVal('--port') || e.MCP_HTTP_PORT, 8765),
     httpHost: e.MCP_HTTP_HOST || '127.0.0.1',
     authToken,
-    ngrokAuthtoken: e.NGROK_AUTHTOKEN || e.NGROK_AUTH_TOKEN || e.NGROK_TOKEN || '',
-    ngrokDomain: e.NGROK_DOMAIN || '',
-    ngrokBin: e.NGROK_BIN || 'ngrok',
+    ngrokAuthtoken: ngrokEnv('NGROK_AUTHTOKEN', 'NGROK_AUTH_TOKEN', 'NGROK_TOKEN'),
+    ngrokDomain: ngrokEnv('NGROK_DOMAIN'),
+    ngrokBin: ngrokEnv('NGROK_BIN'), // full path only; empty = the project's vendor/ngrok binary
+    ngrokHealthSec: Math.max(5, num(ngrokEnv('NGROK_HEALTH_INTERVAL_SECONDS'), 20)),
     wa: {
       apiKey: e.WHATSAPP_AGENT_TOKEN || e.WHATSAPP_AGENT_API_KEY || e.WHATSAPP_AGENT_PLATFORM_API_KEY || e.WHATSAPP_API_KEY || '',
       baseUrl: (e.WHATSAPP_BASE_URL || e.WHATSAPP_AGENT_PLATFORM_BASE_URL || 'https://api.whatsapp.com/agent/v1').replace(/\/+$/, ''),
@@ -121,6 +130,9 @@ export function buildConfig(argv = []) {
       idleMin: num(e.WHISPER_IDLE_MINUTES, 30),
       parallel: num(e.WHISPER_PARALLEL, 4),
       beamSize: num(e.WHISPER_BEAM_SIZE, 1),
+      chunkSec: num(e.WHISPER_CHUNK_SECONDS, 12),
+      minSplitSec: num(e.WHISPER_MIN_SPLIT_SECONDS, 10),
+      chunkTimeoutSec: num(e.WHISPER_CHUNK_TIMEOUT_SECONDS, 45),
     },
     // Multiple agents sharing the one WhatsApp chat
     agents: {

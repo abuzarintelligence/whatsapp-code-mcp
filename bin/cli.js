@@ -19,14 +19,17 @@ if (cfg.doctor) {
   process.exit(0);
 }
 
-// ───────────────────────── ngrok: find a v3 binary (or download one), pick the right flags, retry on known errors
+// ───────────────────────── ngrok: project-local v3 binary, project-owned config, health watchdog that reconnects
 const EXE = process.platform === 'win32' ? 'ngrok.exe' : 'ngrok';
 const binDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'vendor', 'ngrok'); // project-local; nothing global is used
+// Our own ngrok config. Passing it with --config stops ngrok from parsing the machine-wide ngrok.yml (which may be broken).
+// The token itself always comes from this project's .env via --authtoken.
+const ngrokConfigFile = path.join(cfg.stateDir, 'ngrok.yml');
 const ngrokMajor = (bin) => { const r = spawnSync(bin, ['version'], { encoding: 'utf8', timeout: 8000 }); if (r.error) return null; const m = `${r.stdout}${r.stderr}`.match(/(\d+)\.\d+\.\d+/); return m ? Number(m[1]) : (r.status === 0 ? 0 : null); };
 function ngrokCandidates() {
   const c = []; const add = (p) => { if (p && !c.includes(p) && fs.existsSync(p)) c.push(p); };
-  add(process.env.NGROK_BIN && /[\\/]/.test(process.env.NGROK_BIN) ? process.env.NGROK_BIN : null); // only an explicit full path
-  add(path.join(binDir, EXE));                                                                         // the project-local copy
+  add(cfg.ngrokBin && /[\\/]/.test(cfg.ngrokBin) ? cfg.ngrokBin : null); // only an explicit full path from .env
+  add(path.join(binDir, EXE));                                             // the project-local copy
   return c;
 }
 async function downloadNgrok() {
@@ -50,10 +53,15 @@ async function findNgrok() {
 }
 const killOtherNgrok = () => (process.platform === 'win32' ? spawnSync('taskkill', ['/F', '/IM', 'ngrok.exe']) : spawnSync('pkill', ['-x', 'ngrok']));
 
+/** The live tunnel: { child, base } while up, null while down. */
+let tunnel = null;
+let connecting = false, retryTimer = null, healthTimer = null;
+const HEALTH_FAILS_BEFORE_RESTART = 2;
+
 /** Start one ngrok attempt. Resolves {url} when the tunnel is up, or {err} with ngrok's own output. */
 function runNgrok(bin, domainFlag) {
   return new Promise((resolve) => {
-    const args = ['http', `127.0.0.1:${cfg.httpPort}`, '--log', 'stdout', '--log-format', 'json', '--authtoken', cfg.ngrokAuthtoken];
+    const args = ['http', `127.0.0.1:${cfg.httpPort}`, '--config', ngrokConfigFile, '--authtoken', cfg.ngrokAuthtoken, '--log', 'stdout', '--log-format', 'json'];
     if (cfg.ngrokDomain && domainFlag) args.push(domainFlag, cfg.ngrokDomain.replace(/^https?:\/\//, '').replace(/\/+$/, ''));
     const child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', done = false;
@@ -66,16 +74,16 @@ function runNgrok(bin, domainFlag) {
     child.on('error', (e) => { out += e.message; finish({ err: e.message }); });
     child.on('exit', () => finish({ err: 'ngrok exited' }));
     const timer = setTimeout(() => finish({ err: 'timeout waiting for tunnel' }), 25000);
-    process.on('exit', () => { try { child.kill(); } catch { /* */ } });
   });
 }
 const ngrokError = (out) => (out.match(/ERR_NGROK_\d+[^\n"]*/) || out.match(/"err":"([^"]+)"/) || out.match(/ERROR:[^\n]+/) || [''])[0].slice(0, 300);
 
 /** Brings the tunnel up. Returns 'up' | 'retry' (transient, try again later) | 'fatal' (config problem, don't loop). */
 async function startNgrok() {
-  if (!cfg.ngrokAuthtoken) { log('NGROK_AUTHTOKEN missing in .env — skipping tunnel'); return 'fatal'; }
+  if (!cfg.ngrokAuthtoken) { log('NGROK_AUTHTOKEN missing in this project\'s .env — skipping tunnel'); return 'fatal'; }
   let bin;
   try { bin = await findNgrok(); } catch (e) { log(`could not get ngrok (${e.message}). Download ngrok v3 manually from https://ngrok.com/download and either put ngrok${process.platform === 'win32' ? '.exe' : ''} into ${binDir} or set NGROK_BIN=<full path> in .env`); return 'retry'; }
+  fs.writeFileSync(ngrokConfigFile, 'version: "3"\n');
   const help = spawnSync(bin, ['http', '--help'], { encoding: 'utf8', timeout: 8000 }); const ht = `${help.stdout}${help.stderr}`;
   const flag = ht.includes('--url') ? '--url' : ht.includes('--domain') ? '--domain' : null;
   log(`using ngrok: ${bin}${cfg.ngrokDomain ? ` (domain flag: ${flag || 'unsupported, ignoring NGROK_DOMAIN'})` : ''}`);
@@ -84,30 +92,72 @@ async function startNgrok() {
     const r = await runNgrok(bin, useDomain ? flag : null);
     if (r.url) {
       const base = r.url.replace(/\/$/, ''); srv.setBase(base); log(`ngrok tunnel ${base} -> 127.0.0.1:${cfg.httpPort}`); log(`MCP URL for remote clients (default agent):  ${base}/mcp/${cfg.authToken}`);
-      // The tunnel process can die when the network drops: reconnect instead of staying dead until a manual restart.
-      r.child.once('exit', (code) => { log(`ngrok tunnel dropped (exit ${code}) — reconnecting in 5s`); setTimeout(() => keepNgrokUp(), 5000).unref(); });
+      tunnel = { child: r.child, base };
+      r.child.once('exit', (code) => { if (tunnel?.child === r.child) onTunnelLost(`ngrok process exited (${code})`); });
+      startHealthWatch(tunnel);
       return 'up';
     }
     const e = ngrokError(r.out); log(`ngrok attempt failed: ${e || r.err}`);
     if (/ERR_NGROK_108|simultaneous/i.test(r.out) && !killed && !/^(0|false|no)$/i.test(process.env.NGROK_KILL_OTHERS || '')) { log('free plan allows 1 ngrok session — stopping other ngrok processes and retrying (set NGROK_KILL_OTHERS=false to disable)'); killOtherNgrok(); killed = true; await sleep(2500); continue; }
     if (useDomain && /ERR_NGROK_(314|334|7\d\d)|domain|hostname|url|not found|reserved|flag/i.test(r.out)) { log('custom domain rejected — retrying with a random ngrok URL'); useDomain = false; continue; }
-    if (/ERR_NGROK_105|ERR_NGROK_107|authtoken|authentication failed/i.test(r.out)) { log('NGROK_AUTHTOKEN looks invalid — copy it from https://dashboard.ngrok.com/get-started/your-authtoken'); return 'fatal'; }
+    if (/ERR_NGROK_105|ERR_NGROK_107|authentication failed/i.test(r.out)) { log('NGROK_AUTHTOKEN looks invalid — copy it from https://dashboard.ngrok.com/get-started/your-authtoken'); return 'fatal'; }
     break;
   }
   log(`tunnel failed. Run it manually in another terminal:  "${bin}" http 127.0.0.1:${cfg.httpPort}`);
   return 'retry';
 }
 
-/** Keeps the tunnel alive: retries transient failures with a growing delay (capped at 60 s). */
+/** Health probe through the public URL: a dead network or a dropped tunnel shows up here even while the ngrok process is still alive. */
+async function probeTunnel(base) {
+  try {
+    const res = await fetch(`${base}/health`, { headers: { 'ngrok-skip-browser-warning': '1' }, signal: AbortSignal.timeout(10000) });
+    await res.body?.cancel();
+    return res.headers.get('ngrok-error-code') !== 'ERR_NGROK_3200'; // 3200 = "tunnel offline" from ngrok's edge
+  } catch { return false; }
+}
+
+/** Watchdog: probes the live tunnel every NGROK_HEALTH_INTERVAL_SECONDS; after consecutive failures it tears the tunnel down and reconnects. */
+function startHealthWatch(me) {
+  clearTimeout(healthTimer);
+  let failures = 0;
+  const tick = async () => {
+    if (tunnel !== me) return; // superseded by a newer tunnel, or already lost
+    if (await probeTunnel(me.base)) failures = 0;
+    else {
+      failures++; log(`tunnel health check failed (${failures}/${HEALTH_FAILS_BEFORE_RESTART})`);
+      if (failures >= HEALTH_FAILS_BEFORE_RESTART) return onTunnelLost('health check failed');
+    }
+    if (tunnel === me) healthTimer = setTimeout(tick, cfg.ngrokHealthSec * 1000);
+  };
+  healthTimer = setTimeout(tick, cfg.ngrokHealthSec * 1000);
+}
+
+/** Single place that handles a dead tunnel: stop the old process, unpublish the URL, reconnect. */
+function onTunnelLost(reason) {
+  if (!tunnel) return;
+  log(`ngrok tunnel lost (${reason}) — reconnecting, will keep retrying until the network is back`);
+  const { child } = tunnel; tunnel = null;
+  clearTimeout(healthTimer);
+  try { child.kill(); } catch { /* already gone */ }
+  srv.setBase('');
+  keepNgrokUp();
+}
+
+/** Keeps the tunnel alive: retries transient failures with a growing delay (10 s → 60 s cap). */
 async function keepNgrokUp(backoffMs = 0) {
-  const result = await startNgrok();
+  if (tunnel || connecting) return;
+  clearTimeout(retryTimer);
+  connecting = true;
+  let result;
+  try { result = await startNgrok(); } finally { connecting = false; }
   if (result === 'retry') {
     const next = Math.min(60000, Math.max(10000, backoffMs * 2));
     log(`ngrok not up — retrying in ${Math.round(next / 1000)}s`);
-    setTimeout(() => keepNgrokUp(next), next).unref();
+    retryTimer = setTimeout(() => keepNgrokUp(next), next);
   }
 }
 
+process.on('exit', () => { try { tunnel?.child.kill(); } catch { /* */ } });
 process.on('SIGINT', () => { srv.cleanup(); process.exit(0); });
 process.on('SIGTERM', () => { srv.cleanup(); process.exit(0); });
 process.on('uncaughtException', (e) => log('uncaught', e.stack || e.message));

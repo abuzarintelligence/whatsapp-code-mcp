@@ -156,72 +156,411 @@ export function createServer(cfg) {
   srv.tool('workspace_select', { description: 'Select/switch the active workspace by absolute path, number from last find/recent, bookmark or name. Can be changed any time.', input: { target: str('path | number | name'), bookmark: str('optional bookmark name to save') }, required: ['target'] }, async (a) => ({ json: ws.select(a.target, { bookmark: a.bookmark }) }));
   srv.tool('workspace_info', { description: 'Current workspace, detected project kinds, git branch, recent + bookmarks.' }, async () => ({ json: { ...ws.describe(), recent: ws.recent, bookmarks: ws.bookmarks } }));
 
-  // ─────────────── files
-  srv.tool('read_file', { description: 'Read a file with line numbers. Use offset/limit for big files.', input: { path: str('file path'), offset: num('1-based start line'), limit: num('max lines (default 2000)') }, required: ['path'], annotations: { readOnlyHint: true } }, async (a) => {
-    const f = ws.resolve(a.path, { mustExist: true }); const buf = fs.readFileSync(f);
-    if (isProbablyBinary(buf)) return `Binary file ${f} (${buf.length} bytes)`;
-    const lines = buf.toString('utf8').split(/\r?\n/); const start = Math.max(1, a.offset || 1); const lim = a.limit || 2000;
-    const body = lines.slice(start - 1, start - 1 + lim).map((l, i) => `${String(start + i).padStart(6)}\t${l.length > 2000 ? l.slice(0, 2000) + '…' : l}`).join('\n');
-    return `${ws.rel(f)} (${lines.length} lines)\n${body}${start - 1 + lim < lines.length ? `\n…more: use offset=${start + lim}` : ''}`;
-  });
-  srv.tool('write_file', { description: 'Create or overwrite a file (creates parent dirs).', input: { path: str('file path'), content: str('full content') }, required: ['path', 'content'] }, async (a) => {
-    const f = ws.resolve(a.path); const existed = fs.existsSync(f); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, a.content);
-    return `${existed ? 'Overwrote' : 'Created'} ${ws.rel(f)} (${a.content.split('\n').length} lines)`;
-  });
-  srv.tool('edit_file', { description: 'Exact string replacement. old_string must be unique unless replace_all.', input: { path: str('file path'), old_string: str('text to find (exact, incl. whitespace)'), new_string: str('replacement'), replace_all: bool('replace every occurrence') }, required: ['path', 'old_string', 'new_string'] }, async (a) => {
-    const f = ws.resolve(a.path, { mustExist: true }); const src = fs.readFileSync(f, 'utf8');
-    if (a.old_string === a.new_string) throw new Error('old_string and new_string are identical');
-    const count = src.split(a.old_string).length - 1;
-    if (!count) throw new Error('old_string not found (check exact whitespace; use read_file)');
-    if (count > 1 && !a.replace_all) throw new Error(`old_string occurs ${count} times; add context or set replace_all`);
-    fs.writeFileSync(f, a.replace_all ? src.split(a.old_string).join(a.new_string) : src.replace(a.old_string, () => a.new_string));
-    return `Edited ${ws.rel(f)} (${a.replace_all ? count : 1} replacement${count > 1 && a.replace_all ? 's' : ''})`;
-  });
-  srv.tool('change_lines', { description: 'Replace/insert/delete by line number. Replaces lines start..end (1-based, inclusive) with new_text; end=start-1 inserts before start; empty new_text deletes.', input: { path: str('file'), start: num('first line'), end: num('last line (inclusive)'), new_text: str('replacement text') }, required: ['path', 'start', 'end', 'new_text'] }, async (a) => {
-    const f = ws.resolve(a.path, { mustExist: true }); const nl = fs.readFileSync(f, 'utf8').includes('\r\n') ? '\r\n' : '\n';
-    const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
-    if (a.start < 1 || a.start > lines.length + 1 || a.end < a.start - 1) throw new Error(`bad range for ${lines.length}-line file`);
-    lines.splice(a.start - 1, a.end - a.start + 1, ...(a.new_text === '' ? [] : a.new_text.split('\n')));
-    fs.writeFileSync(f, lines.join(nl)); return `Updated ${ws.rel(f)} lines ${a.start}-${a.end}`;
-  });
-  srv.tool('delete_file', { description: 'Delete a file or empty directory.', input: { path: str('path') }, required: ['path'] }, async (a) => { const f = ws.resolve(a.path, { mustExist: true }); fs.rmSync(f, { recursive: false }); return `Deleted ${ws.rel(f)}`; });
-  srv.tool('move_file', { description: 'Move/rename.', input: { from: str('src'), to: str('dest') }, required: ['from', 'to'] }, async (a) => { const t = ws.resolve(a.to); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.renameSync(ws.resolve(a.from, { mustExist: true }), t); return `Moved to ${ws.rel(t)}`; });
-  srv.tool('list_directory', { description: 'List a directory (dirs first, with sizes).', input: { path: str('dir (default .)'), depth: num('levels, default 1') }, annotations: { readOnlyHint: true } }, async (a) => {
-    const d = ws.resolve(a.path || '.', { mustExist: true }); const out = [];
-    const rec = (dir, depth, pre) => {
-      const es = fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => y.isDirectory() - x.isDirectory() || x.name.localeCompare(y.name));
-      for (const e of es) { if (out.length > 500) return; const p = path.join(dir, e.name); if (e.isDirectory()) { out.push(`${pre}${e.name}/`); if (depth > 1 && e.name !== 'node_modules' && e.name !== '.git') rec(p, depth - 1, pre + '  '); } else { let s = 0; try { s = fs.statSync(p).size; } catch { /* */ } out.push(`${pre}${e.name}  (${s}B)`); } }
-    };
-    rec(d, a.depth || 1, ''); return `${d}\n${out.join('\n')}`;
-  });
-  srv.tool('search_files', { description: 'Glob for file paths, e.g. "**/*.ts", "src/**/test_*.py". Newest first.', input: { pattern: str('glob'), path: str('subdir'), limit: num('default 200') }, required: ['pattern'], annotations: { readOnlyHint: true } }, async (a) => {
-    const root = ws.resolve(a.path || '.', { mustExist: true }); const re = globToRegex(a.pattern); const hits = [];
-    for (const f of walk(root, { includeHidden: a.pattern.includes('/.') || a.pattern.startsWith('.') })) if (re.test(f.rel)) { let m = 0; try { m = fs.statSync(f.abs).mtimeMs; } catch { /* */ } hits.push({ rel: f.rel, m }); if (hits.length > 5000) break; }
-    hits.sort((x, y) => y.m - x.m); const lim = a.limit || 200;
-    return hits.length ? hits.slice(0, lim).map((h) => h.rel).join('\n') + (hits.length > lim ? `\n…${hits.length - lim} more` : '') : 'No files matched';
-  });
-  srv.tool('grep_search', { description: 'Regex search in file contents. mode: content (lines, default) | files | count. Use find_definition for functions/classes.', input: { pattern: str('JS regex'), path: str('subdir/file'), glob: str('only files matching glob'), ignore_case: bool(''), context: num('lines of context'), mode: str('content|files|count'), limit: num('max matches, default 200') }, required: ['pattern'], annotations: { readOnlyHint: true } }, async (a) => grep(a));
-  function grep(a) {
-    const root = ws.resolve(a.path || '.', { mustExist: true }); const re = new RegExp(a.pattern, a.ignore_case ? 'i' : ''); const gre = a.glob ? globToRegex(a.glob) : null;
-    const files = fs.statSync(root).isFile() ? [{ abs: root, rel: path.basename(root) }] : walk(root); const out = []; const lim = a.limit || 200; const ctx = a.context || 0; const fcount = new Map(); let total = 0;
-    for (const f of files) {
-      if (gre && !gre.test(f.rel)) continue; let buf; try { if (fs.statSync(f.abs).size > 2e6) continue; buf = fs.readFileSync(f.abs); } catch { continue; } if (isProbablyBinary(buf)) continue;
-      const lines = buf.toString('utf8').split(/\r?\n/);
-      for (let i = 0; i < lines.length; i++) if (re.test(lines[i])) {
-        total++; fcount.set(f.rel, (fcount.get(f.rel) || 0) + 1);
-        if (a.mode === 'content' || !a.mode) for (let j = Math.max(0, i - ctx); j <= Math.min(lines.length - 1, i + ctx); j++) out.push(`${f.rel}${j === i ? ':' : '-'}${j + 1}${j === i ? ':' : '-'} ${lines[j].slice(0, 300)}`);
-        if (total >= lim * 5) break;
-      }
-      if ((!a.mode || a.mode === 'content') && out.length >= lim) break;
+  // ─────────────── files (progressive read/write/edit to prevent prompt bloat)
+  const readState = new Map(); // absPath -> { mtimeMs, size }
+  const touchRead = (f) => { try { const st = fs.statSync(f); readState.set(f, { mtimeMs: st.mtimeMs, size: st.size }); } catch { /* */ } };
+  const checkStale = (f, force) => {
+    if (force || !readState.has(f)) return;
+    const prev = readState.get(f);
+    const st = fs.statSync(f);
+    if (st.mtimeMs !== prev.mtimeMs || st.size !== prev.size) {
+      throw new Error(`${ws.rel(f)} was modified on disk since your last read_file. Re-read it first (or pass force=true).`);
     }
-    if (a.mode === 'files') return [...fcount.keys()].join('\n') || 'No matches';
-    if (a.mode === 'count') return [...fcount].map(([k, v]) => `${k}: ${v}`).join('\n') || 'No matches';
-    return out.length ? out.slice(0, lim).join('\n') : 'No matches';
+  };
+  const fmtLines = (lines, startLine, maxLineLen = 500) =>
+    lines.map((l, i) => `${String(startLine + i).padStart(6)}\t${l.length > maxLineLen ? l.slice(0, maxLineLen) + `…[${l.length - maxLineLen}c]` : l}`);
+  const extractOutline = (lines, ext) => {
+    const isMd = /\.(md|mdx|rst|txt)$/i.test(ext);
+    const symRe = isMd
+      ? /^(#{1,4})\s+(.+)$/
+      : /^\s*(?:(?:export|public|private|protected|static|async|pub(?:\(crate\))?|final|abstract|default|override)\s+)*(?:function\*?|class|interface|type|enum|struct|trait|impl|def|fn|func|module|object|const|let|var)\s+([A-Za-z_$][\w$]*)|^\s*(?:export\s+default\s+)?([A-Za-z_$][\w$]*)\s*[:=]\s*(?:async\s*)?(?:function|\([^)]*\)\s*=>)|^\s*(?:(?:public|private|protected|static|async)\s+)*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?:\{|:|=>)/;
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (!line.trim() || /^\s*(\/\/|#|\/\*|\*)/.test(line) && !isMd) continue;
+      if (symRe.test(line)) {
+        out.push(`${String(i + 1).padStart(6)}\t${line.trimEnd().slice(0, 140)}`);
+        if (out.length >= 200) break;
+      }
+    }
+    return out;
+  };
+  const editSnippet = (lines, lineStart, lineEnd, ctx = 2) => {
+    const lo = Math.max(1, lineStart - ctx);
+    const hi = Math.min(lines.length, lineEnd + ctx);
+    return fmtLines(lines.slice(lo - 1, hi), lo, 300).join('\n');
+  };
+
+  srv.tool('read_file', {
+    description: 'Progressive file reader with line numbers, char budget, outline, head/tail, and info modes to avoid prompt bloat. Default limit is 250 lines / 24k chars.',
+    input: {
+      path: str('file path'),
+      offset: num('1-based start line; negative values read from end (e.g. -50 = last 50 lines)'),
+      limit: num('max lines to return (default 250, max 2000)'),
+      max_chars: num('max characters to return (default 24000, max 60000)'),
+      max_line_length: num('max chars per line before truncation (default 500)'),
+      mode: str('lines (default) | outline (symbols/headings with line numbers) | head_tail (first+last lines) | info (metadata only)'),
+    },
+    required: ['path'],
+    annotations: { readOnlyHint: true },
+  }, async (a) => {
+    const f = ws.resolve(a.path, { mustExist: true });
+    const st = fs.statSync(f);
+    if (st.isDirectory()) throw new Error(`${ws.rel(f)} is a directory — use list_directory`);
+    const buf = fs.readFileSync(f);
+    const kb = (buf.length / 1024).toFixed(1);
+    if (isProbablyBinary(buf)) return `Binary file ${ws.rel(f)} (${buf.length} bytes, ${kb} KB)`;
+
+    const raw = buf.toString('utf8');
+    const lines = raw.split(/\r?\n/);
+    const mode = (a.mode || 'lines').toLowerCase();
+    touchRead(f);
+
+    if (mode === 'info') {
+      return `${ws.rel(f)}: ${lines.length} lines, ${buf.length} bytes (${kb} KB), mtime ${new Date(st.mtimeMs).toISOString()}`;
+    }
+    if (mode === 'outline') {
+      const syms = extractOutline(lines, path.extname(f));
+      return `${ws.rel(f)} (${lines.length} lines, ${kb} KB) — outline (${syms.length} symbols):\n${syms.length ? syms.join('\n') : '(no symbols/headings detected; use mode="lines" with offset/limit)'}`;
+    }
+
+    const lim = Math.max(1, Math.min(2000, a.limit || 250));
+    const maxChars = Math.max(500, Math.min(60000, a.max_chars || 24000));
+    const maxLineLen = Math.max(80, Math.min(4000, a.max_line_length || 500));
+
+    if (mode === 'head_tail') {
+      const half = Math.max(1, Math.floor(lim / 2));
+      if (lines.length <= lim) {
+        const body = fmtLines(lines, 1, maxLineLen).join('\n');
+        return `${ws.rel(f)} (${lines.length} lines, ${kb} KB)\n${truncate(body, maxChars, 'middle')}`;
+      }
+      const head = fmtLines(lines.slice(0, half), 1, maxLineLen).join('\n');
+      const tailStart = lines.length - half + 1;
+      const tail = fmtLines(lines.slice(tailStart - 1), tailStart, maxLineLen).join('\n');
+      return `${ws.rel(f)} (${lines.length} lines, ${kb} KB) [head ${half} + tail ${half}]\n${truncate(head, Math.floor(maxChars / 2), 'end')}\n  …[${lines.length - half * 2} lines omitted; use offset=${half + 1} to read middle]…\n${truncate(tail, Math.floor(maxChars / 2), 'start')}`;
+    }
+
+    const start = a.offset < 0 ? Math.max(1, lines.length + a.offset + 1) : Math.max(1, a.offset || 1);
+    if (start > lines.length && lines.length > 0) {
+      return `${ws.rel(f)} (${lines.length} lines) — offset ${start} is past EOF.`;
+    }
+    const slice = lines.slice(start - 1, start - 1 + lim);
+    const outLines = [];
+    let chars = 0;
+    let lastLineRead = start - 1;
+    let charCapped = false;
+    for (let i = 0; i < slice.length; i++) {
+      const formatted = `${String(start + i).padStart(6)}\t${slice[i].length > maxLineLen ? slice[i].slice(0, maxLineLen) + `…[${slice[i].length - maxLineLen}c]` : slice[i]}`;
+      if (outLines.length > 0 && chars + formatted.length + 1 > maxChars) {
+        charCapped = true;
+        break;
+      }
+      outLines.push(formatted);
+      chars += formatted.length + 1;
+      lastLineRead = start + i;
+    }
+    const hasMore = lastLineRead < lines.length;
+    const hint = hasMore
+      ? `\n…[${charCapped ? `capped at ${maxChars} chars; ` : ''}${lines.length - lastLineRead} lines remaining: use offset=${lastLineRead + 1}${lines.length > 400 ? ' or mode="outline"' : ''}]`
+      : '';
+    return `${ws.rel(f)} (${lines.length} lines, ${kb} KB) [lines ${start}-${lastLineRead}]\n${outLines.join('\n')}${hint}`;
+  });
+
+  srv.tool('write_file', {
+    description: 'Create, overwrite, or progressively append to a file (creates parent dirs).',
+    input: {
+      path: str('file path'),
+      content: str('content to write or append'),
+      mode: str('overwrite (default) | create (fail if exists) | append (add to end)'),
+      ensure_newline: bool('when appending, insert newline if existing file lacks trailing newline (default true)'),
+    },
+    required: ['path', 'content'],
+  }, async (a) => {
+    const f = ws.resolve(a.path);
+    const existed = fs.existsSync(f);
+    const mode = (a.mode || 'overwrite').toLowerCase();
+    if (mode === 'create' && existed) throw new Error(`${ws.rel(f)} already exists (mode="create"); use mode="overwrite" or edit_file`);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    if (mode === 'append') {
+      let prefix = '';
+      if (existed && a.ensure_newline !== false) {
+        const cur = fs.readFileSync(f, 'utf8');
+        if (cur.length > 0 && !cur.endsWith('\n')) prefix = cur.includes('\r\n') ? '\r\n' : '\n';
+      }
+      fs.appendFileSync(f, prefix + a.content);
+      touchRead(f);
+      const totalLines = fs.readFileSync(f, 'utf8').split(/\r?\n/).length;
+      const kb = (fs.statSync(f).size / 1024).toFixed(1);
+      return `Appended to ${ws.rel(f)} (+${a.content.split('\n').length} lines, total ${totalLines} lines, ${kb} KB)`;
+    }
+    fs.writeFileSync(f, a.content);
+    touchRead(f);
+    const kb = (Buffer.byteLength(a.content, 'utf8') / 1024).toFixed(1);
+    return `${existed ? 'Overwrote' : 'Created'} ${ws.rel(f)} (${a.content.split('\n').length} lines, ${kb} KB)`;
+  });
+
+  srv.tool('edit_file', {
+    description: 'Exact string replacement (CRLF-aware). Supports single edit (old_string/new_string) or atomic multi-edit (edits array). Returns compact context snippet.',
+    input: {
+      path: str('file path'),
+      old_string: str('text to find (exact, incl. whitespace)'),
+      new_string: str('replacement'),
+      replace_all: bool('replace every occurrence'),
+      expected_replacements: num('optional exact match count assertion'),
+      edits: {
+        type: 'array',
+        description: 'atomic list of {old_string, new_string, replace_all?, expected_replacements?} applied in order',
+        items: {
+          type: 'object',
+          properties: {
+            old_string: str('text to find'),
+            new_string: str('replacement'),
+            replace_all: bool('replace every occurrence'),
+            expected_replacements: num('expected match count'),
+          },
+          required: ['old_string', 'new_string'],
+        },
+      },
+      force: bool('bypass stale-read check if file changed on disk'),
+    },
+    required: ['path'],
+  }, async (a) => {
+    const f = ws.resolve(a.path, { mustExist: true });
+    checkStale(f, a.force);
+    let src = fs.readFileSync(f, 'utf8');
+    const usesCrlf = src.includes('\r\n');
+    const ops = Array.isArray(a.edits) && a.edits.length
+      ? a.edits
+      : (a.old_string !== undefined && a.new_string !== undefined ? [{ old_string: a.old_string, new_string: a.new_string, replace_all: a.replace_all, expected_replacements: a.expected_replacements }] : null);
+    if (!ops) throw new Error('Provide old_string + new_string, or a non-empty edits array');
+
+    const adaptNl = (s, targetCrlf) => (targetCrlf ? s.replace(/\r?\n/g, '\r\n') : s.replace(/\r\n/g, '\n'));
+    const snippets = [];
+    let totalReplacements = 0;
+
+    for (let idx = 0; idx < ops.length; idx++) {
+      const op = ops[idx];
+      const tag = ops.length > 1 ? ` (edit #${idx + 1})` : '';
+      let oldStr = op.old_string;
+      let newStr = op.new_string;
+      if (oldStr === newStr) throw new Error(`old_string and new_string are identical${tag}`);
+
+      let count = src.split(oldStr).length - 1;
+      if (!count && (usesCrlf !== oldStr.includes('\r\n'))) {
+        const adaptedOld = adaptNl(oldStr, usesCrlf);
+        const adaptedCount = src.split(adaptedOld).length - 1;
+        if (adaptedCount > 0) {
+          oldStr = adaptedOld;
+          newStr = adaptNl(newStr, usesCrlf);
+          count = adaptedCount;
+        }
+      }
+      if (!count) throw new Error(`old_string not found${tag} (check exact whitespace; use read_file)`);
+      if (op.expected_replacements !== undefined && count !== op.expected_replacements) {
+        throw new Error(`expected ${op.expected_replacements} occurrences${tag}, found ${count}`);
+      }
+      if (count > 1 && !op.replace_all && op.expected_replacements === undefined) {
+        throw new Error(`old_string occurs ${count} times${tag}; add context or set replace_all=true`);
+      }
+
+      const firstIdx = src.indexOf(oldStr);
+      const startLine = src.slice(0, firstIdx).split(/\r?\n/).length;
+      const newLineSpan = newStr.split(/\r?\n/).length;
+      src = op.replace_all ? src.split(oldStr).join(newStr) : src.replace(oldStr, () => newStr);
+      const applied = op.replace_all ? count : 1;
+      totalReplacements += applied;
+      if (snippets.length < 3) {
+        const curLines = src.split(/\r?\n/);
+        snippets.push(editSnippet(curLines, startLine, startLine + newLineSpan - 1, 2));
+      }
+    }
+
+    fs.writeFileSync(f, src);
+    touchRead(f);
+    const snippetBlock = snippets.length ? `\n${truncate(snippets.join('\n  ---\n'), 4000, 'end')}` : '';
+    return `Edited ${ws.rel(f)} (${totalReplacements} replacement${totalReplacements > 1 ? 's' : ''})${snippetBlock}`;
+  });
+
+  srv.tool('change_lines', {
+    description: 'Replace/insert/delete by line number. Replaces lines start..end (1-based, inclusive; end defaults to start) with new_text; end=start-1 inserts before start; empty new_text deletes.',
+    input: {
+      path: str('file'),
+      start: num('first line (1-based)'),
+      end: num('last line (inclusive; defaults to start)'),
+      new_text: str('replacement text'),
+      force: bool('bypass stale-read check'),
+    },
+    required: ['path', 'start', 'new_text'],
+  }, async (a) => {
+    const f = ws.resolve(a.path, { mustExist: true });
+    checkStale(f, a.force);
+    const raw = fs.readFileSync(f, 'utf8');
+    const nl = raw.includes('\r\n') ? '\r\n' : '\n';
+    const lines = raw.split(/\r?\n/);
+    const end = a.end ?? a.start;
+    if (a.start < 1 || a.start > lines.length + 1 || end < a.start - 1) throw new Error(`bad range ${a.start}..${end} for ${lines.length}-line file`);
+    const repLines = a.new_text === '' ? [] : a.new_text.replace(/\r?\n/g, '\n').split('\n');
+    lines.splice(a.start - 1, end - a.start + 1, ...repLines);
+    fs.writeFileSync(f, lines.join(nl));
+    touchRead(f);
+    const snipEnd = Math.max(a.start, a.start + repLines.length - 1);
+    return `Updated ${ws.rel(f)} lines ${a.start}-${end} (${lines.length} total lines)\n${truncate(editSnippet(lines, a.start, snipEnd, 2), 3000, 'end')}`;
+  });
+
+  srv.tool('delete_file', { description: 'Delete a file or empty directory.', input: { path: str('path') }, required: ['path'] }, async (a) => { const f = ws.resolve(a.path, { mustExist: true }); fs.rmSync(f, { recursive: false }); readState.delete(f); return `Deleted ${ws.rel(f)}`; });
+  srv.tool('move_file', { description: 'Move/rename.', input: { from: str('src'), to: str('dest') }, required: ['from', 'to'] }, async (a) => { const src = ws.resolve(a.from, { mustExist: true }); const t = ws.resolve(a.to); fs.mkdirSync(path.dirname(t), { recursive: true }); fs.renameSync(src, t); readState.delete(src); touchRead(t); return `Moved to ${ws.rel(t)}`; });
+
+  srv.tool('list_directory', {
+    description: 'List a directory (dirs first, with sizes). Capped to avoid prompt bloat.',
+    input: {
+      path: str('dir (default .)'),
+      depth: num('levels, default 1'),
+      max_entries: num('max entries to return (default 150, max 500)'),
+      pattern: str('optional substring or glob filter on entry name'),
+      ignore_hidden: bool('skip dotfiles/dotdirs'),
+    },
+    annotations: { readOnlyHint: true },
+  }, async (a) => {
+    const d = ws.resolve(a.path || '.', { mustExist: true });
+    const out = [];
+    const maxEntries = Math.max(10, Math.min(500, a.max_entries || 150));
+    const patRe = a.pattern ? (/[*?{[]/.test(a.pattern) ? globToRegex(a.pattern) : new RegExp(a.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')) : null;
+    let truncated = false;
+    const rec = (dir, depth, pre) => {
+      let es;
+      try { es = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      es.sort((x, y) => y.isDirectory() - x.isDirectory() || x.name.localeCompare(y.name));
+      for (const e of es) {
+        if (a.ignore_hidden && e.name.startsWith('.')) continue;
+        if (out.length >= maxEntries) { truncated = true; return; }
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (!patRe || patRe.test(e.name)) out.push(`${pre}${e.name}/`);
+          if (depth > 1 && e.name !== 'node_modules' && e.name !== '.git') rec(p, depth - 1, pre + '  ');
+        } else {
+          if (patRe && !patRe.test(e.name)) continue;
+          let s = 0; try { s = fs.statSync(p).size; } catch { /* */ }
+          out.push(`${pre}${e.name}  (${s}B)`);
+        }
+      }
+    };
+    rec(d, a.depth || 1, '');
+    return `${d} (${out.length}${truncated ? '+' : ''} entries)\n${out.join('\n')}${truncated ? `\n…[truncated at ${maxEntries} entries; narrow path, lower depth, or pass pattern]` : ''}`;
+  });
+
+  srv.tool('search_files', {
+    description: 'Glob for file paths, e.g. "**/*.ts", "src/**/test_*.py". Newest first, paginated.',
+    input: {
+      pattern: str('glob'),
+      path: str('subdir'),
+      limit: num('max results per page (default 100, max 500)'),
+      offset: num('0-based result offset for pagination (default 0)'),
+    },
+    required: ['pattern'],
+    annotations: { readOnlyHint: true },
+  }, async (a) => {
+    const root = ws.resolve(a.path || '.', { mustExist: true });
+    const re = globToRegex(a.pattern);
+    const hits = [];
+    for (const f of walk(root, { includeHidden: a.pattern.includes('/.') || a.pattern.startsWith('.') })) {
+      if (re.test(f.rel)) {
+        let m = 0; try { m = fs.statSync(f.abs).mtimeMs; } catch { /* */ }
+        hits.push({ rel: f.rel, m });
+        if (hits.length > 5000) break;
+      }
+    }
+    hits.sort((x, y) => y.m - x.m);
+    const off = Math.max(0, a.offset || 0);
+    const lim = Math.max(1, Math.min(500, a.limit || 100));
+    if (!hits.length) return 'No files matched';
+    const page = hits.slice(off, off + lim);
+    const more = off + page.length < hits.length ? `\n…[showing ${off + 1}-${off + page.length} of ${hits.length}; use offset=${off + page.length}]` : `\n[${hits.length} total]`;
+    return page.map((h) => h.rel).join('\n') + more;
+  });
+
+  srv.tool('grep_search', {
+    description: 'Regex or literal search in file contents with pagination and char budget. mode: content (default) | files | count.',
+    input: {
+      pattern: str('JS regex (or plain text if literal=true)'),
+      path: str('subdir/file'),
+      glob: str('only files matching glob'),
+      ignore_case: bool('case-insensitive'),
+      whole_word: bool('match whole word boundaries (\\b...\\b)'),
+      literal: bool('treat pattern as literal text instead of regex'),
+      context: num('lines of context around each match'),
+      mode: str('content (default) | files | count'),
+      limit: num('max matches/entries to return (default 80, max 500)'),
+      offset: num('0-based match offset for pagination (default 0)'),
+      max_chars: num('max characters to return (default 20000, max 50000)'),
+    },
+    required: ['pattern'],
+    annotations: { readOnlyHint: true },
+  }, async (a) => grep(a));
+
+  function grep(a) {
+    const root = ws.resolve(a.path || '.', { mustExist: true });
+    let pat = a.literal ? a.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : a.pattern;
+    if (a.whole_word) pat = `\\b(?:${pat})\\b`;
+    let re;
+    try { re = new RegExp(pat, a.ignore_case ? 'i' : ''); }
+    catch (e) { throw new Error(`Invalid regex "${a.pattern}": ${e.message} (tip: set literal=true for plain text)`); }
+
+    const gre = a.glob ? globToRegex(a.glob) : null;
+    const files = fs.statSync(root).isFile() ? [{ abs: root, rel: path.basename(root) }] : walk(root);
+    const out = [];
+    const lim = Math.max(1, Math.min(500, a.limit || 80));
+    const off = Math.max(0, a.offset || 0);
+    const maxChars = Math.max(500, Math.min(50000, a.max_chars || 20000));
+    const ctx = Math.max(0, Math.min(10, a.context || 0));
+    const fcount = new Map();
+    let totalMatches = 0;
+    let chars = 0;
+    let charCapped = false;
+
+    for (const f of files) {
+      if (gre && !gre.test(f.rel)) continue;
+      let buf; try { if (fs.statSync(f.abs).size > 2e6) continue; buf = fs.readFileSync(f.abs); } catch { continue; }
+      if (isProbablyBinary(buf)) continue;
+      const lines = buf.toString('utf8').split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        if (!re.test(lines[i])) continue;
+        totalMatches++;
+        fcount.set(f.rel, (fcount.get(f.rel) || 0) + 1);
+        if ((!a.mode || a.mode === 'content') && totalMatches > off && out.length < lim && !charCapped) {
+          for (let j = Math.max(0, i - ctx); j <= Math.min(lines.length - 1, i + ctx); j++) {
+            const lineStr = `${f.rel}${j === i ? ':' : '-'}${j + 1}${j === i ? ':' : '-'} ${lines[j].slice(0, 300)}`;
+            if (out.length > 0 && chars + lineStr.length + 1 > maxChars) { charCapped = true; break; }
+            out.push(lineStr);
+            chars += lineStr.length + 1;
+          }
+        }
+        if (totalMatches >= (off + lim) * 5 && totalMatches >= 1000) break;
+      }
+      if (totalMatches >= (off + lim) * 5 && totalMatches >= 1000) break;
+    }
+
+    if (a.mode === 'files') {
+      const all = [...fcount.keys()];
+      if (!all.length) return 'No matches';
+      const page = all.slice(off, off + lim);
+      return page.join('\n') + (off + page.length < all.length ? `\n…[showing ${off + 1}-${off + page.length} of ${all.length} files; use offset=${off + page.length}]` : `\n[${all.length} files, ${totalMatches} matches]`);
+    }
+    if (a.mode === 'count') {
+      const all = [...fcount].map(([k, v]) => `${k}: ${v}`);
+      if (!all.length) return 'No matches';
+      const page = all.slice(off, off + lim);
+      return page.join('\n') + (off + page.length < all.length ? `\n…[showing ${off + 1}-${off + page.length} of ${all.length} files; use offset=${off + page.length}]` : `\n[${all.length} files, ${totalMatches} matches]`);
+    }
+    if (!out.length) return totalMatches > 0 ? `No matches at offset ${off} (${totalMatches} total matches)` : 'No matches';
+    const hasMore = charCapped || totalMatches > off + lim;
+    const footer = `\n[${totalMatches} matches across ${fcount.size} files${hasMore ? `; showing from offset ${off}${charCapped ? ` (capped at ${maxChars} chars)` : ''}, use offset=${off + out.length} or narrow path/glob` : ''}]`;
+    return out.join('\n') + footer;
   }
-  srv.tool('find_definition', { description: 'Find where a function/class/method/const is defined (JS/TS/Py/Go/Rust/Java/C#/PHP/Ruby).', input: { name: str('symbol name'), path: str('subdir') }, required: ['name'], annotations: { readOnlyHint: true } }, async (a) => {
+
+  srv.tool('find_definition', { description: 'Find where a function/class/method/const is defined (JS/TS/Py/Go/Rust/Java/C#/PHP/Ruby).', input: { name: str('symbol name'), path: str('subdir'), limit: num('default 40') }, required: ['name'], annotations: { readOnlyHint: true } }, async (a) => {
     const n = a.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pat = `(?:^|\\s)(?:(?:export|public|private|protected|static|async|pub|pub\\(crate\\)|final|abstract|default)\\s+)*(?:function\\*?|class|interface|type|enum|struct|trait|impl|def|fn|func|const|let|var|module|object)\\s+(?:\\([^)]*\\)\\s*)?${n}\\b|(?:^|\\s)${n}\\s*[:=]\\s*(?:async\\s*)?(?:function|\\([^)]*\\)\\s*=>|\\w+\\s*=>)|^\\s*(?:(?:public|private|protected|static|async)\\s+)*${n}\\s*\\([^)]*\\)\\s*(?:\\{|:|=>)`;
-    return grep({ pattern: pat, path: a.path, mode: 'content', limit: 40 });
+    return grep({ pattern: pat, path: a.path, mode: 'content', limit: a.limit || 40 });
   });
 
   // ─────────────── terminal
@@ -238,10 +577,26 @@ export function createServer(cfg) {
   }
   const killProc = (p, sig = 'SIGTERM') => { try { process.platform === 'win32' ? spawn('taskkill', ['/pid', String(p.child.pid), '/T', '/F']) : process.kill(-p.child.pid, sig); } catch { try { p.child.kill(sig); } catch { /* */ } } };
   const newOut = (p, peek) => { const s = p.out.slice(p.read); if (!peek) p.read = p.out.length; return s; };
+  const shapeOut = (raw, { maxChars = 12000, tailOnly = 0 } = {}) => {
+    const s = tailOnly > 0 ? tailLines(raw, tailOnly) : raw;
+    return truncate(s, Math.max(500, Math.min(40000, maxChars)), 'middle');
+  };
 
-  srv.tool('execute_command', { description: 'Run a shell command in the workspace (builds, tests, linters, git, npm/pip...). Output streams back live. If it exceeds timeout it keeps running in background: use command_output / command_input / command_kill with its id. Set notify=true to push live tail updates to WhatsApp.', input: { command: str('shell command'), cwd: str('subdir (default workspace root)'), timeout_seconds: num('wait this long before backgrounding (default COMMAND_TIMEOUT_SECONDS)'), background: bool('return immediately with an id (dev servers, watchers)'), notify: bool('send progress tails to WhatsApp') }, required: ['command'] }, async (a, ctx) => {
+  srv.tool('execute_command', {
+    description: 'Run a shell command in the workspace (builds, tests, linters, git, npm/pip...). Output streams back live and is capped (default 12k chars) to avoid prompt bloat; use command_output for full buffer.',
+    input: {
+      command: str('shell command'),
+      cwd: str('subdir (default workspace root)'),
+      timeout_seconds: num('wait this long before backgrounding (default COMMAND_TIMEOUT_SECONDS)'),
+      background: bool('return immediately with an id (dev servers, watchers)'),
+      notify: bool('send progress tails to WhatsApp'),
+      max_chars: num('max output chars to return (default 12000, max 40000)'),
+      tail_lines: num('return only the last N lines of output'),
+    },
+    required: ['command'],
+  }, async (a, ctx) => {
     const p = startProc(a.command, ws.resolve(a.cwd || '.', { mustExist: true }));
-    if (a.background) { await sleep(1200); return `Started background command id=${p.id}\n${truncate(newOut(p), 4000)}`; }
+    if (a.background) { await sleep(1200); return `Started background command id=${p.id}\n${shapeOut(newOut(p), { maxChars: a.max_chars || 4000, tailOnly: a.tail_lines || 0 })}`; }
     const limit = (a.timeout_seconds || cfg.terminal.timeoutSec) * 1000; const t0 = Date.now(); let lastN = 0;
     ctx.signal.addEventListener('abort', () => killProc(p), { once: true });
     while (!p.done && Date.now() - t0 < limit && !ctx.signal.aborted) {
@@ -249,14 +604,36 @@ export function createServer(cfg) {
       if (Date.now() - lastN > 5000) { lastN = Date.now(); const tail = tailLines(p.out, 8); ctx.progress(`$ ${a.command.slice(0, 60)} (${fmtDuration(Date.now() - t0)})\n${tail}`); if (a.notify) await progress(`⚙️ ${a.command.slice(0, 60)} (${fmtDuration(Date.now() - t0)})\n${tailLines(p.out, 6)}`).catch(() => {}); }
       if (box.peek()) break; // user wrote something → hand control back so you can read it
     }
-    const out = truncate(newOut(p), 30000);
-    if (!p.done) return `⏳ Still running in background (id=${p.id}${box.peek() ? ', returned early: new WhatsApp message' : ''}). Use command_output id=${p.id}.\n${out}`;
-    return { text: `exit code ${p.code} (${fmtDuration(Date.now() - p.started)})\n${out}`, isError: p.code !== 0 && p.code !== null };
+    const raw = newOut(p);
+    const maxChars = a.max_chars || 12000;
+    const out = shapeOut(raw, { maxChars, tailOnly: a.tail_lines || 0 });
+    const moreHint = raw.length > maxChars ? `\n…[full output ${raw.length} chars; use command_output id=${p.id} all=true offset=0]` : '';
+    if (!p.done) return `⏳ Still running in background (id=${p.id}${box.peek() ? ', returned early: new WhatsApp message' : ''}). Use command_output id=${p.id}.\n${out}${moreHint}`;
+    return { text: `exit code ${p.code} (${fmtDuration(Date.now() - p.started)})\n${out}${moreHint}`, isError: p.code !== 0 && p.code !== null };
   });
-  srv.tool('command_output', { description: 'Read new output from a background command (optionally wait).', input: { id: num('process id'), wait_seconds: num('wait for output up to N s'), all: bool('return the whole buffer') }, required: ['id'] }, async (a) => {
+
+  srv.tool('command_output', {
+    description: 'Read new or buffered output from a command with progressive offset/max_chars/tail_lines.',
+    input: {
+      id: num('process id'),
+      wait_seconds: num('wait for output up to N s'),
+      all: bool('read from the beginning of the stored buffer'),
+      offset: num('0-based character offset (when reading full buffer)'),
+      max_chars: num('max chars to return (default 12000, max 40000)'),
+      tail_lines: num('return only the last N lines'),
+    },
+    required: ['id'],
+  }, async (a) => {
     const p = procs.get(a.id); if (!p) throw new Error('unknown id'); const t0 = Date.now();
     while (!p.done && p.out.length === p.read && Date.now() - t0 < (a.wait_seconds || 0) * 1000) await sleep(500);
-    if (a.all) p.read = 0; return `${p.done ? `exited ${p.code}` : 'running'}\n${truncate(newOut(p), 30000)}`;
+    const maxChars = Math.max(500, Math.min(40000, a.max_chars || 12000));
+    if (a.offset !== undefined || a.all) {
+      const off = Math.max(0, a.offset || 0);
+      const slice = a.tail_lines ? tailLines(p.out, a.tail_lines) : p.out.slice(off, off + maxChars);
+      const more = !a.tail_lines && off + slice.length < p.out.length ? `\n…[showing chars ${off}-${off + slice.length} of ${p.out.length}; use offset=${off + slice.length}]` : '';
+      return `${p.done ? `exited ${p.code}` : 'running'}\n${slice}${more}`;
+    }
+    return `${p.done ? `exited ${p.code}` : 'running'}\n${shapeOut(newOut(p), { maxChars, tailOnly: a.tail_lines || 0 })}`;
   });
   srv.tool('command_input', { description: 'Send stdin text to a running command (answer prompts). Adds newline unless raw.', input: { id: num(''), text: str(''), raw: bool('') }, required: ['id', 'text'] }, async (a) => { const p = procs.get(a.id); if (!p || p.done) throw new Error('not running'); p.child.stdin.write(a.raw ? a.text : a.text + '\n'); await sleep(800); return truncate(newOut(p), 8000) || '(sent)'; });
   srv.tool('command_kill', { description: 'Terminate a background command.', input: { id: num('') }, required: ['id'] }, async (a) => { const p = procs.get(a.id); if (!p) throw new Error('unknown id'); killProc(p); await sleep(300); if (!p.done) killProc(p, 'SIGKILL'); return 'killed'; });

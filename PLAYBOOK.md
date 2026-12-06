@@ -48,9 +48,9 @@ A server-side watchdog warns the user on WhatsApp if their message sits unread w
 If the MCP client drops, the server keeps running; reconnect and call `playbook` + `server_status`.
 
 ## 3. Doing a task
-1. Understand: `workspace_info`, `list_directory`, `search_files` (glob), `grep_search` (regex), `find_definition` (symbol).
-2. Read before edit: `read_file` (line numbers; use offset/limit for big files).
-3. Change: `edit_file` (exact string, preferred) · `change_lines` (by line numbers) · `write_file` (new/whole file) · `move_file` · `delete_file`.
+1. Understand: `workspace_info`, `list_directory`, `search_files` (glob, paginated), `grep_search` (regex/literal, paginated), `find_definition` (symbol).
+2. Read before edit (progressive, no bloat): `read_file` defaults to 250 lines / 24k chars; use `mode: "outline"` or `"info"` on large files first, negative `offset` for tail, or `offset`/`limit` to pick exact ranges.
+3. Change: `edit_file` (exact string or atomic `edits` array, CRLF-aware) · `change_lines` (by line numbers) · `write_file` (`mode: "overwrite"|"create"|"append"`) · `move_file` · `delete_file`.
 4. Verify: `execute_command` — build, lint, tests, git. Fix until green. Report results (counts, not logs).
 5. Long/interactive processes: `execute_command {background:true}` → `command_output {id, wait_seconds}` → `command_input {id, text}` (answer prompts) → `command_kill`.
 6. Progress: `whatsapp_progress "⚙️ step 3/5: running tests"` as you go.
