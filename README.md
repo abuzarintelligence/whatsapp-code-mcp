@@ -163,17 +163,7 @@ flowchart LR
 - *(Optional, for remote connectors or multi-agent HTTP)* A free **ngrok authtoken**
 - *(Optional, for voice notes)* Local Python voice environment (100% free, zero paid API keys)
 
-### Step 1: Install (Zero-Clone `npx` or Local Clone)
-
-**Option A — Run directly with `npx` (no cloning required):**
-
-```bash
-npx -y github:abuzarintelligence/whatsapp-code-mcp --doctor
-```
-
-You can also use `"command": "npx", "args": ["-y", "github:abuzarintelligence/whatsapp-code-mcp"]` directly in any MCP client config below, with your `.env` stored at `~/.whatsapp-workspace-mcp/.env`.
-
-**Option B — Clone locally (recommended for customization or multi-agent `npm run dev`):**
+### Step 1: Clone & Install
 
 ```bash
 git clone https://github.com/abuzarintelligence/whatsapp-code-mcp.git
