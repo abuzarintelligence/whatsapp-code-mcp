@@ -14,7 +14,17 @@
     "setup": "node bin/cli.js --install-ngrok",
     "postinstall": "node bin/cli.js --install-ngrok",
     "doctor": "node bin/cli.js --doctor",
-    "dev": "node bin/cli.js --ngrok --repl"
+    "dev": "node bin/cli.js --ngrok --repl",
+    "check": "node --check bin/cli.js && node --check src/server.js && node --check src/config.js && node --check src/faster.js",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/abuzarintelligence/whatsapp-code-mcp.git"
+  },
+  "homepage": "https://github.com/abuzarintelligence/whatsapp-code-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/abuzarintelligence/whatsapp-code-mcp/issues"
   },
   "engines": {
     "node": ">=18.17"
@@ -42,8 +52,7 @@
     "ai-coding-agent",
     "multi-agent",
     "voice-notes",
-    "faster-whisper",
-    "edge-tts",
+    "voice-assistant",
     "streamable-http",
     "ngrok",
     "workspace",
@@ -54,6 +63,9 @@
     "src",
     "PLAYBOOK.md",
     "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "ROADMAP.md",
     "llms.txt",
     ".env.example"
   ]

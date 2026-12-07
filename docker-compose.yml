@@ -1,0 +1,21 @@
+services:
+  whatsapp-code-mcp:
+    build: .
+    container_name: whatsapp-code-mcp
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MCP_HTTP: "true"
+      MCP_HTTP_HOST: "0.0.0.0"
+      MCP_HTTP_PORT: "8765"
+      WORKSPACE_DIR: "/workspace"
+      STATE_DIR: "/data/state"
+    ports:
+      - "8765:8765"
+    volumes:
+      - ${HOST_WORKSPACE_DIR:-./workspace}:/workspace
+      - whatsapp_mcp_state:/data/state
+
+volumes:
+  whatsapp_mcp_state:

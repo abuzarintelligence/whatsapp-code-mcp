@@ -1,0 +1,11 @@
+.git
+.env
+.whatsapp-inbox
+node_modules
+vendor
+assets
+*.png
+*.gif
+*.mp4
+__pycache__
+*.pyc

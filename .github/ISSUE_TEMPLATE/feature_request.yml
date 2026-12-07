@@ -1,0 +1,27 @@
+name: Feature Request
+description: Propose a new MCP tool, workflow improvement, or client integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or pain point does this solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the expected behavior, parameters, or UX.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Design alignment
+      options:
+        - label: Can be implemented without adding npm runtime dependencies
+        - label: Uses official Meta WhatsApp Agent Platform API (no unofficial WhatsApp Web scrapers)

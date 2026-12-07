@@ -4,9 +4,14 @@
 
 # whatsapp-code-mcp
 
-**Zero-dependency Model Context Protocol (MCP) server built on Meta's official WhatsApp Agent Platform API (`/agent/v1`) — remote-control *any* MCP-compatible coding tool or AI agent (including, but not limited to, Cursor, Windsurf, VS Code Copilot, Cline, Roo Code, Zed, Claude Code, Claude Desktop, Gemini CLI, OpenAI Codex, and ChatGPT) from one WhatsApp chat, with two-way voice notes, multi-agent `@mentions`, file transfers, and a never-terminating watchdog loop.**
+**Text or send a voice note on WhatsApp—your local AI coding agent edits files, runs tests, and replies in its own voice, 100% free.**
 
-`Node.js >= 18.17` · `0 npm Dependencies` · `Works With Any MCP Client` · `Official Meta Agent API` · `stdio + Streamable HTTP` · `100% Free Built-In Voice` · `MIT License`
+Zero-dependency MCP server built on Meta's official WhatsApp Agent Platform API (`/agent/v1`). Remote-control *any* MCP-compatible coding tool (Cursor, Windsurf, VS Code Copilot, Cline, Roo Code, Zed, Claude Code, Claude Desktop, Gemini CLI, OpenAI Codex, ChatGPT, and more) from one WhatsApp chat—with two-way built-in voice, multi-agent `@mentions`, file transfers, and a never-terminating watchdog loop.
+
+[![CI](https://github.com/abuzarintelligence/whatsapp-code-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/abuzarintelligence/whatsapp-code-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.17-339933.svg)](./package.json)
+[![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-brightgreen.svg)](./package.json)
 
 [Demos & Video](#live-workflows-cursor-ide-agents--multi-model-chat) · [Screenshots](#see-it-in-action-authentic-whatsapp-interface) · [Supported Clients](#supported-mcp-clients-not-limited-to-these) · [Comparison](#how-does-whatsapp-code-mcp-compare-to-other-whatsapp-mcp-servers) · [Quick Start](#how-do-i-set-up-whatsapp-code-mcp) · [Multi-Agent](#how-does-multi-agent-orchestration-work) · [Voice Notes](#talk-to-your-code--100-free-two-way-voice) · [Commands](#whatsapp-slash-commands-reference) · [MCP Tools](#complete-mcp-tool-reference) · [Troubleshooting](#troubleshooting--diagnostics) · [FAQ](#frequently-asked-questions)
 
@@ -317,6 +322,16 @@ https://<your-tunnel>.ngrok-free.app/mcp/<your-secret-token>
 
 Paste that URL into **Cursor / Windsurf (URL mode)**, **claude.ai Custom Connectors**, **ChatGPT MCP Connectors**, or any remote Streamable HTTP MCP client.
 
+#### 10. Self-Hosted Docker (`docker compose`)
+
+```bash
+cp .env.example .env
+# Add WHATSAPP_AGENT_TOKEN to .env, then start:
+HOST_WORKSPACE_DIR=/path/to/your/projects docker compose up -d
+```
+
+The Streamable HTTP MCP endpoint will be available at `http://localhost:8765/mcp/<your-secret-token>`.
+
 ### Step 5: Start the Never-Ending Watchdog Session
 
 Paste this standby prompt into your AI coding agent (or trigger the built-in MCP prompt `whatsapp_session`, or type `/prompt` inside `npm run dev` to copy it to your clipboard):
@@ -496,6 +511,12 @@ No. `whatsapp_wait_for_message` blocks inside a single MCP tool call (up to 1–
 
 ## Contributing & License
 
-Contributions, issues, and pull requests are welcome! Read [`PLAYBOOK.md`](./PLAYBOOK.md) to review the agent behavioral contract before modifying prompts or tools.
+Contributions, issues, and pull requests are welcome!
 
-Licensed under the **MIT License** — see [`package.json`](./package.json) for details.
+- Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for local setup, zero-dependency rules, and PR guidelines.
+- Review [`ROADMAP.md`](./ROADMAP.md) for planned milestones and project scope.
+- Read [`PLAYBOOK.md`](./PLAYBOOK.md) before modifying agent prompts or tools.
+- Participation is governed by our [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
+- See [`CHANGELOG.md`](./CHANGELOG.md) for release history.
+
+Licensed under the **MIT License** — see [`LICENSE`](./LICENSE) for details.
