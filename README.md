@@ -13,7 +13,7 @@ Zero-dependency MCP server built on Meta's official WhatsApp Agent Platform API 
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.17-339933.svg)](./package.json)
 [![Dependencies](https://img.shields.io/badge/npm%20dependencies-0-brightgreen.svg)](./package.json)
 
-[Demos & Video](#live-workflows-cursor-ide-agents--multi-model-chat) · [Screenshots](#see-it-in-action-authentic-whatsapp-interface) · [Supported Clients](#supported-mcp-clients-not-limited-to-these) · [Comparison](#how-does-whatsapp-code-mcp-compare-to-other-whatsapp-mcp-servers) · [Quick Start](#how-do-i-set-up-whatsapp-code-mcp) · [Multi-Agent](#how-does-multi-agent-orchestration-work) · [Voice Notes](#talk-to-your-code--100-free-two-way-voice) · [Commands](#whatsapp-slash-commands-reference) · [MCP Tools](#complete-mcp-tool-reference) · [Troubleshooting](#troubleshooting--diagnostics) · [FAQ](#frequently-asked-questions)
+[Demos & Video](#live-workflows-cursor-ide-agents--multi-model-chat) · [Case Study](#case-study-code-locally-directly-from-the-gemini-web-app) · [Screenshots](#see-it-in-action-authentic-whatsapp-interface) · [Supported Clients](#supported-mcp-clients-not-limited-to-these) · [Comparison](#how-does-whatsapp-code-mcp-compare-to-other-whatsapp-mcp-servers) · [Quick Start](#how-do-i-set-up-whatsapp-code-mcp) · [Multi-Agent](#how-does-multi-agent-orchestration-work) · [Voice Notes](#talk-to-your-code--100-free-two-way-voice) · [Commands](#whatsapp-slash-commands-reference) · [MCP Tools](#complete-mcp-tool-reference) · [Troubleshooting](#troubleshooting--diagnostics) · [FAQ](#frequently-asked-questions)
 
 > **Shipping code from your phone while away from your desk?** Star this repository to bookmark it and help other developers discover it.
 
@@ -49,7 +49,7 @@ Because `whatsapp-code-mcp` speaks standard MCP (`stdio` + Streamable HTTP), **a
 | **AI Code Editors & IDEs** | **Cursor**, **Windsurf**, **VS Code (GitHub Copilot MCP)**, **Zed**, **JetBrains AI / MCP plugins** | Local `stdio` or Streamable HTTP |
 | **IDE Coding Extensions** | **Cline**, **Roo Code**, **Continue**, **Kilo Code** | Local `stdio` or Streamable HTTP |
 | **Terminal Coding CLIs** | **Claude Code**, **Gemini CLI**, **OpenAI Codex CLI**, **OpenCode**, **Aider (MCP)** | Local `stdio` |
-| **Desktop & Web AI Apps** | **Claude Desktop**, **Claude.ai (Custom Connectors)**, **ChatGPT (MCP Connectors)**, **Any custom MCP host** | `stdio` or Streamable HTTP + `ngrok` |
+| **Desktop & Web AI Apps** | **Gemini Web (`gemini.google.com`)**, **Claude Desktop**, **Claude.ai (Custom Connectors)**, **ChatGPT (MCP Connectors)**, **Any custom MCP host** | `stdio` or Streamable HTTP + `ngrok` |
 
 ---
 
@@ -104,6 +104,18 @@ Watch how a single WhatsApp message dispatches parallel work across your connect
     </td>
   </tr>
 </table>
+
+---
+
+## Case Study: Code Locally Directly from the Gemini Web App
+
+You do not even need a local IDE open to ship code. By connecting `whatsapp-code-mcp` over Streamable HTTP (`ngrok`) to the **Gemini web app (`gemini.google.com`)**, Gemini gains full access to your local repositories, file-editing tools, and terminal—while streaming real-time progress and test results back to WhatsApp.
+
+<div align="center">
+  <img src="./assets/gemini-web-coding-case-study.jpg" alt="Gemini web app connected to Whatsapp Workspace Mcp inspecting saas-billing workspace, patching a Stripe webhook idempotency handler with PostgreSQL advisory locks, running Jest integration tests (42/42 passed), and streaming the summary to WhatsApp" width="100%" />
+</div>
+
+In the session above, a single prompt inside the Gemini web interface triggers `Whatsapp Workspace Mcp` to inspect `src/billing/webhook.ts`, patch the Stripe webhook idempotency handler with PostgreSQL advisory locks, execute the local Jest integration suite (`42/42 passed`), and deliver the summary directly to WhatsApp.
 
 ---
 
