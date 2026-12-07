@@ -8,9 +8,9 @@
 
 `Node.js >= 18.17` · `0 npm Dependencies` · `Works With Any MCP Client` · `Official Meta Agent API` · `stdio + Streamable HTTP` · `100% Free Built-In Voice` · `MIT License`
 
-[Demos & Video](#-live-workflows-cursor-ide-agents--multi-model-chat) · [Screenshots](#-see-it-in-action-authentic-whatsapp-interface) · [Supported Clients](#-supported-mcp-clients-not-limited-to-these) · [Comparison](#-how-does-whatsapp-code-mcp-compare-to-other-whatsapp-mcp-servers) · [Quick Start](#-how-do-i-set-up-whatsapp-code-mcp) · [Multi-Agent](#-how-does-multi-agent-orchestration-work) · [Voice Notes](#-talk-to-your-code--100-free-two-way-voice) · [Commands](#-whatsapp-slash-commands-reference) · [MCP Tools](#-complete-mcp-tool-reference) · [Troubleshooting](#-troubleshooting--diagnostics) · [FAQ](#-frequently-asked-questions)
+[Demos & Video](#live-workflows-cursor-ide-agents--multi-model-chat) · [Screenshots](#see-it-in-action-authentic-whatsapp-interface) · [Supported Clients](#supported-mcp-clients-not-limited-to-these) · [Comparison](#how-does-whatsapp-code-mcp-compare-to-other-whatsapp-mcp-servers) · [Quick Start](#how-do-i-set-up-whatsapp-code-mcp) · [Multi-Agent](#how-does-multi-agent-orchestration-work) · [Voice Notes](#talk-to-your-code--100-free-two-way-voice) · [Commands](#whatsapp-slash-commands-reference) · [MCP Tools](#complete-mcp-tool-reference) · [Troubleshooting](#troubleshooting--diagnostics) · [FAQ](#frequently-asked-questions)
 
-> **Shipping code from your phone while away from your desk?** Star this repository (**⭐**) to bookmark it and help other developers discover it.
+> **Shipping code from your phone while away from your desk?** Star this repository to bookmark it and help other developers discover it.
 
 </div>
 
@@ -22,7 +22,7 @@
 
 Because it implements the open **MCP specification** over both **stdio** and **Streamable HTTP**, it is **not restricted to Claude, Gemini, or ChatGPT**. You can connect **any MCP-compatible IDE, CLI, desktop app, or custom agent**—including **Cursor, Windsurf, VS Code (GitHub Copilot MCP), Cline, Roo Code, Zed, Claude Code, Claude Desktop, Gemini CLI, OpenAI Codex CLI, ChatGPT, Claude.ai**, or your own bespoke agent—and even run several of them side-by-side in the same WhatsApp chat.
 
-Unlike unofficial WhatsApp Web scrapers (`whatsmeow` or `Baileys`) that risk account bans and expire QR sessions every ~20 days, `whatsapp-code-mcp` uses **Meta's official WhatsApp Agent Platform API (`/agent/v1`)** over long-polling—requiring **no webhooks, no QR re-scanning, no WhatsApp Business approval, and zero npm runtime dependencies**.
+Unlike unofficial WhatsApp Web libraries that risk account bans and expire QR sessions every ~20 days, `whatsapp-code-mcp` uses **Meta's official WhatsApp Agent Platform API (`/agent/v1`)** over long-polling—requiring **no webhooks, no QR re-scanning, no WhatsApp Business approval, and zero npm runtime dependencies**.
 
 ### Key Takeaways
 
@@ -35,7 +35,7 @@ Unlike unofficial WhatsApp Web scrapers (`whatsmeow` or `Baileys`) that risk acc
 
 ---
 
-## 🔌 Supported MCP Clients (Not Limited to These)
+## Supported MCP Clients (Not Limited to These)
 
 Because `whatsapp-code-mcp` speaks standard MCP (`stdio` + Streamable HTTP), **any MCP-compatible tool works out of the box**. Popular tested setups include (but are not limited to):
 
@@ -48,7 +48,7 @@ Because `whatsapp-code-mcp` speaks standard MCP (`stdio` + Streamable HTTP), **a
 
 ---
 
-## 📸 See It in Action: Authentic WhatsApp Interface
+## See It in Action: Authentic WhatsApp Interface
 
 Every interaction stays inside your native WhatsApp chat—with blue read receipts, voice note waveforms, prefixed replies from whichever coding tool or AI model you connected (`[cursor] :`, `[windsurf] :`, `[cline] :`, `[claude] :`, `[gemini] :`, `[chatgpt] :`), instant slash commands, and native PDF/document cards.
 
@@ -81,7 +81,7 @@ Every interaction stays inside your native WhatsApp chat—with blue read receip
 
 ---
 
-## 🎬 Live Workflows: Cursor, IDE Agents & Multi-Model Chat
+## Live Workflows: Cursor, IDE Agents & Multi-Model Chat
 
 Watch how a single WhatsApp message dispatches parallel work across your connected MCP tools—whether that's **Cursor + Windsurf + Claude + Gemini** or **Claude + Gemini + ChatGPT**—streams live updates, and finishes with a spoken voice summary:
 
@@ -102,54 +102,54 @@ Watch how a single WhatsApp message dispatches parallel work across your connect
 
 ---
 
-## ⚖️ How Does `whatsapp-code-mcp` Compare to Other WhatsApp MCP Servers?
+## How Does `whatsapp-code-mcp` Compare to Other WhatsApp MCP Servers?
 
 Most WhatsApp MCP servers are built to read personal chat history via unofficial WhatsApp Web bridges. `whatsapp-code-mcp` is purpose-built to **remote-control local coding workspaces, terminals, and any MCP-compatible coding agent safely**.
 
-| Feature | `whatsapp-code-mcp` (This Repo) | Unofficial Linked-Device MCPs (`whatsmeow` / `Baileys`) | WhatsApp Business Cloud API MCPs | Mobile SSH / Termux |
+| Feature | `whatsapp-code-mcp` (This Repo) | Unofficial Linked-Device Libraries | WhatsApp Business Cloud API MCPs | Mobile SSH / Termux |
 | :--- | :---: | :---: | :---: | :---: |
 | **Underlying API** | **Official Meta Agent Platform (`/agent/v1`)** | Unofficial WhatsApp Web bridge | Meta Business Cloud API | SSH / VPN |
-| **Account Ban Risk** | ✅ **None** (official API) | ⚠️ **Yes** (violates WA ToS) | ✅ None | ✅ None |
-| **QR Re-Scan Every ~20 Days** | ✅ **Never** | ❌ Required periodically | ✅ Never | N/A |
-| **Runtime Dependencies** | ✅ **Node.js ≥18.17 only (0 npm deps)** | ❌ Go + Python + `uv` + C compiler | ⚠️ Business verification + fees | ⚠️ VPN + keys + tmux |
-| **MCP Clients Supported** | ✅ **Any MCP client (`stdio` + Streamable HTTP)** | ⚠️ Mostly local `stdio` only | ✅ Remote HTTP | N/A |
-| **Multi-Agent (`@cursor @claude @gemini …`)** | ✅ **Built-in routing & private inboxes** | ❌ Single client | ❌ Single client | ❌ Manual panes |
-| **Workspace, File & Terminal Tools** | ✅ **24 built-in coding & shell tools** | ❌ Messaging only | ❌ Messaging only | ⚠️ Tiny mobile keyboard |
-| **Two-Way Voice Notes** | ✅ **100% free — listens & replies in its own voice** | ⚠️ Optional / requires FFmpeg or API | ❌ Usually text/templates | ❌ |
-| **Never-Terminating Keep-Alive Loop** | ✅ **Up to 12h+ zero-token blocking wait** | ❌ | ❌ | ⚠️ Drops on mobile switch |
+| **Account Ban Risk** | **None** (official API) | **Yes** (violates WA ToS) | None | None |
+| **QR Re-Scan Every ~20 Days** | **Never** | Required periodically | Never | N/A |
+| **Runtime Dependencies** | **Node.js >= 18.17 only (0 npm deps)** | Heavy runtimes / native deps | Business verification + fees | VPN + keys + tmux |
+| **MCP Clients Supported** | **Any MCP client (`stdio` + Streamable HTTP)** | Mostly local `stdio` only | Remote HTTP | N/A |
+| **Multi-Agent (`@cursor @claude @gemini ...`)** | **Built-in routing & private inboxes** | Single client | Single client | Manual panes |
+| **Workspace, File & Terminal Tools** | **24 built-in coding & shell tools** | Messaging only | Messaging only | Mobile keyboard only |
+| **Two-Way Voice Notes** | **100% free — listens & replies in its own voice** | Optional / external setup | Usually text/templates | None |
+| **Never-Terminating Keep-Alive Loop** | **Up to 12h+ zero-token blocking wait** | None | None | Drops on mobile switch |
 
 ---
 
-## 🏗️ Architecture: How `whatsapp-code-mcp` Works
+## Architecture: How `whatsapp-code-mcp` Works
 
 ```mermaid
 flowchart LR
-    U["📱 You on WhatsApp\n(Text, Voice Notes, Images, /commands)"] <-->|"Long-Poll /agent/v1\n(No Webhook Needed)"| WA["Meta WhatsApp Agent\nPlatform API"]
-    WA <-->|"GET /updates · POST /messages"| CORE["⚡ whatsapp-code-mcp\n(Zero-Dependency Node.js)"]
+    U["You on WhatsApp\n(Text, Voice Notes, Images, /commands)"] <-->|"Long-Poll /agent/v1\n(No Webhook Needed)"| WA["Meta WhatsApp Agent\nPlatform API"]
+    WA <-->|"GET /updates · POST /messages"| CORE["whatsapp-code-mcp\n(Zero-Dependency Node.js)"]
 
-    subgraph LocalWorker ["🎙️ Built-In Voice (100% Free — Nothing Paid)"]
-        FW["Listens to Your Voice\n(Voice Message → Understood)"]
-        TTS["Replies in Its Own Voice\n(Spoken Answer → Voice Note)"]
+    subgraph LocalWorker ["Built-In Voice (100% Free — Nothing Paid)"]
+        FW["Listens to Your Voice\n(Voice Message -> Understood)"]
+        TTS["Replies in Its Own Voice\n(Spoken Answer -> Voice Note)"]
     end
 
     CORE <--> LocalWorker
 
-    subgraph Transports ["🔌 Any MCP Client (stdio & Streamable HTTP + ngrok)"]
-        A1["🟣 Cursor / Windsurf / Cline\n/mcp/<token-1>"]
-        A2["🟠 Claude Code / Desktop\n/mcp/<token-2>"]
-        A3["🔵 Gemini / ChatGPT / Codex / Custom\n/mcp/<token-3>"]
+    subgraph Transports ["Any MCP Client (stdio & Streamable HTTP + ngrok)"]
+        A1["Cursor / Windsurf / Cline\n/mcp/<token-1>"]
+        A2["Claude Code / Desktop\n/mcp/<token-2>"]
+        A3["Gemini / ChatGPT / Codex / Custom\n/mcp/<token-3>"]
     end
 
     CORE <-->|"@cursor · /use cursor"| A1
     CORE <-->|"@claude · /use claude"| A2
     CORE <-->|"@gemini · @chatgpt · @any"| A3
 
-    A1 & A2 & A3 <--> WS["💻 Local Workspaces (Any Drive)\nFiles · Search · Git · Terminal · Background Procs"]
+    A1 & A2 & A3 <--> WS["Local Workspaces (Any Drive)\nFiles · Search · Git · Terminal · Background Procs"]
 ```
 
 ---
 
-## 🚀 How Do I Set Up `whatsapp-code-mcp`?
+## How Do I Set Up `whatsapp-code-mcp`?
 
 ### Prerequisites
 
@@ -325,11 +325,11 @@ Paste this standby prompt into your AI coding agent (or trigger the built-in MCP
 Call `playbook`, read it completely, then start the WhatsApp watchdog loop.
 ```
 
-Your agent will message you on WhatsApp: `🟢 ready in <workspace>. What should I do?` and stay online waiting for your instructions.
+Your agent will message you on WhatsApp: `ready in <workspace>. What should I do?` and stay online waiting for your instructions.
 
 ---
 
-## 🤖 How Does Multi-Agent Orchestration Work?
+## How Does Multi-Agent Orchestration Work?
 
 `whatsapp-code-mcp` lets you connect **multiple independent coding tools and AI models inside one WhatsApp chat**—for example, **Cursor** for frontend refactoring, **Windsurf** or **Cline** for tests, **Claude** for backend APIs, **Gemini** for docs, or **any custom-named MCP client**. Each agent gets its own secret `/mcp/<token>` URL, private message inbox, active workspace pointer, background process table, and job timer.
 
@@ -362,7 +362,7 @@ Agents and tokens persist in `<STATE_DIR>/agents.json` across restarts. Set `NGR
 
 ---
 
-## 🎙️ Talk to Your Code — 100% Free Two-Way Voice
+## Talk to Your Code — 100% Free Two-Way Voice
 
 No need to type long prompts on a tiny phone keyboard. Just hold the microphone button in WhatsApp and speak—**whatsapp-code-mcp** listens to your voice message, understands what you need, and can even reply back in its own natural voice. **Everything is 100% free—nothing is paid, and no extra voice subscriptions or API keys are required.**
 
@@ -382,7 +382,7 @@ No need to type long prompts on a tiny phone keyboard. Just hold the microphone 
 
 ---
 
-## ⌨️ WhatsApp Slash Commands Reference
+## WhatsApp Slash Commands Reference
 
 Slash commands are handled **instantly by the server**, even while an AI agent is busy compiling or running a long test suite:
 
@@ -404,7 +404,7 @@ Slash commands are handled **instantly by the server**, even while an AI agent i
 
 ---
 
-## 🛠️ Complete MCP Tool Reference
+## Complete MCP Tool Reference
 
 `whatsapp-code-mcp` exposes **24 MCP tools**, **1 MCP resource** (`playbook://index`), and **1 MCP prompt** (`whatsapp_session`):
 
@@ -419,7 +419,7 @@ Slash commands are handled **instantly by the server**, even while an AI agent i
 
 ---
 
-## ⚙️ Environment Variables Reference
+## Environment Variables Reference
 
 All settings live in `.env` (see [`.env.example`](./.env.example) for full inline documentation):
 
@@ -427,7 +427,7 @@ All settings live in `.env` (see [`.env.example`](./.env.example) for full inlin
 | :--- | :--- | :--- |
 | `WHATSAPP_AGENT_TOKEN` | *(required)* | API key from WhatsApp → Settings → Agents → Create agent → Chat info → API key. |
 | `WHATSAPP_ALLOWED_USERS` | *(creator only)* | Optional comma-separated extra sender IDs allowed to message the agent. |
-| `WHATSAPP_ANNOUNCE_START` | `true` | Sends a `🟢 Agent MCP online` message on startup once creator is verified. |
+| `WHATSAPP_ANNOUNCE_START` | `true` | Sends a `Agent MCP online` message on startup once creator is verified. |
 | `WHATSAPP_PROGRESS_MIN_INTERVAL` | `15` | Minimum seconds between `whatsapp_progress` updates (respects Meta's 12 msg/min cap). |
 | `WHATSAPP_MEDIA_ENABLED` | `true` | Automatically downloads incoming WhatsApp images/documents into `<workspace>/.whatsapp-inbox/`. |
 | `NGROK_AUTHTOKEN` | *(optional)* | ngrok v3 authtoken for remote Streamable HTTP mode (`npm run dev` / `npm run start:ngrok`). |
@@ -447,7 +447,7 @@ All settings live in `.env` (see [`.env.example`](./.env.example) for full inlin
 
 ---
 
-## 🔒 Security, Privacy & Trust Model
+## Security, Privacy & Trust Model
 
 - **Creator-only access control:** Only the verified WhatsApp creator (and explicitly listed `WHATSAPP_ALLOWED_USERS`) can send messages to the server. Unrecognized senders are ignored.
 - **Zero-trust secret refusal:** `whatsapp_send_file` and `/get` strictly block `.env`, `.env.*`, `id_rsa`, `id_ed25519`, `*.pem`, `*.pfx`, `secrets.json`, `.npmrc`, `.netrc`, and `.git-credentials`.
@@ -458,7 +458,7 @@ All settings live in `.env` (see [`.env.example`](./.env.example) for full inlin
 
 ---
 
-## 🩺 Troubleshooting & Diagnostics
+## Troubleshooting & Diagnostics
 
 Run `npm run doctor` first to validate Node.js, `.env`, WhatsApp token, ngrok, and Python voice worker status.
 
@@ -472,13 +472,13 @@ Run `npm run doctor` first to validate Node.js, `.env`, WhatsApp token, ngrok, a
 
 ---
 
-## ❓ Frequently Asked Questions
+## Frequently Asked Questions
 
 ### Is `whatsapp-code-mcp` limited to Claude, Gemini, or ChatGPT?
 No. It is a standard **Model Context Protocol (MCP)** server supporting both `stdio` and Streamable HTTP. You can connect **any MCP-compatible tool**—including **Cursor, Windsurf, VS Code (GitHub Copilot MCP), Cline, Roo Code, Zed, Claude Code, Claude Desktop, Gemini CLI, OpenAI Codex CLI, ChatGPT**, or your own custom MCP client.
 
 ### Will `whatsapp-code-mcp` get my WhatsApp number banned?
-No. Unlike unofficial `whatsmeow` or `Baileys` WhatsApp MCP bridges that emulate WhatsApp Web, `whatsapp-code-mcp` connects exclusively to **Meta's official WhatsApp Agent Platform API (`/agent/v1`)** using the API key generated inside WhatsApp Settings.
+No. Unlike unofficial libraries that emulate WhatsApp Web, `whatsapp-code-mcp` connects exclusively to **Meta's official WhatsApp Agent Platform API (`/agent/v1`)** using the API key generated inside WhatsApp Settings.
 
 ### How does it work without webhooks or a public server?
 It uses **long polling** (`GET /agent/v1/updates`) against Meta's API, so local `stdio` setups require zero inbound ports or webhooks. The optional built-in `ngrok` tunnel is only needed if you connect remote cloud AI clients or multiple HTTP agents.
@@ -494,7 +494,7 @@ No. `whatsapp_wait_for_message` blocks inside a single MCP tool call (up to 1–
 
 ---
 
-## 🤝 Contributing & License
+## Contributing & License
 
 Contributions, issues, and pull requests are welcome! Read [`PLAYBOOK.md`](./PLAYBOOK.md) to review the agent behavioral contract before modifying prompts or tools.
 
